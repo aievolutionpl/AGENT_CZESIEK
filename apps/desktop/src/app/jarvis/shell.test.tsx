@@ -71,6 +71,11 @@ describe('Agent CzesiekShell', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'Integracje' }), { key: 'ArrowDown' })
 
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pamięć i mapa wiedzy' }))
+
+    // Search and New conversation are not rail rows: Home stays inside the keyboard loop.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Zadania' }), { key: 'Home' })
+
+    expect(document.activeElement).toBe(jarvis)
   })
 
   it('uses the real Agent Czesiek UI store and Agent CzesiekCore on the default Agent Czesiek screen', () => {

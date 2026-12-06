@@ -85,7 +85,7 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
     const rail = event.currentTarget.closest('[data-jarvis-nav-rail]')
 
     const rows = rail
-      ? Array.from(rail.querySelectorAll<HTMLButtonElement>('button.jarvis-nav-row:not([disabled])'))
+      ? Array.from(rail.querySelectorAll<HTMLButtonElement>('button[data-jarvis-roving]:not([disabled])'))
       : []
 
     const index = rows.indexOf(event.currentTarget as HTMLButtonElement)
@@ -118,6 +118,7 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
         aria-current={active ? 'page' : undefined}
         className={cn(ROW, active && 'jarvis-nav-active')}
         data-jarvis-nav-view={view}
+        data-jarvis-roving=""
         key={view}
         onClick={() => onSelect(view)}
         onKeyDown={navigateKeys}
@@ -175,6 +176,7 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
         <button
           className={ROW}
           data-jarvis-nav-history=""
+          data-jarvis-roving=""
           onClick={() => setSessionPickerOpen(true)}
           onKeyDown={navigateKeys}
           type="button"
@@ -194,6 +196,7 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
           aria-current={activeView === 'education' ? 'page' : undefined}
           className={cn(ROW, activeView === 'education' && 'jarvis-nav-active')}
           data-jarvis-nav-view="education"
+          data-jarvis-roving=""
           onClick={() => onSelect('education')}
           onKeyDown={navigateKeys}
           type="button"
@@ -206,6 +209,7 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
             <button
               aria-label={pl ? 'Więcej funkcji' : 'More features'}
               className={cn(ROW, moreActive && 'jarvis-nav-active')}
+              data-jarvis-roving=""
               onKeyDown={navigateKeys}
               type="button"
             >
@@ -239,6 +243,7 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
           aria-current={activeView === 'profile' ? 'page' : undefined}
           aria-label={copy.views.profile}
           className={cn(ROW, activeView === 'profile' && 'jarvis-nav-active')}
+          data-jarvis-roving=""
           onClick={() => onSelect('profile')}
           onKeyDown={navigateKeys}
           type="button"
