@@ -30,18 +30,16 @@ describe('hermesModelGroups', () => {
     expect(hermesModelGroups(providers, { model: '', provider: '' }, 1, 'not-found')).toEqual([])
   })
   it('recommends the same curated model on every route to it, in curated order', () => {
-    const native = ['claude-old', 'claude-haiku-5.5', 'claude-opus-5-5']
-    const routed = ['z/other', 'anthropic/claude-haiku-5.5', 'anthropic/claude-opus-5.5']
+    const keys = Object.keys(WORK_MODELS)
+    const [first, last] = [keys[0], keys[keys.length - 1]]
+    const routedId = (key: string) => `maker/${key.replace(/(\d)-(\d)/g, '$1.$2')}`
 
-    expect(hermesModelGroups([provider({ models: native })], { model: '', provider: '' }, 2)[0].models).toEqual([
-      'claude-opus-5-5',
-      'claude-haiku-5.5'
-    ])
-    expect(hermesModelGroups([provider({ models: routed })], { model: '', provider: '' }, 2)[0].models).toEqual([
-      'anthropic/claude-opus-5.5',
-      'anthropic/claude-haiku-5.5'
-    ])
-    expect(workModelHint('anthropic/claude-opus-5.5', 'pl')).toBe(workModelHint('claude-opus-5-5', 'pl'))
+    const top = (models: string[]) =>
+      hermesModelGroups([provider({ models })], { model: '', provider: '' }, 2)[0].models
+
+    expect(top(['unlisted-model', last, first])).toEqual([first, last])
+    expect(top(['z/unlisted', routedId(last), routedId(first)])).toEqual([routedId(first), routedId(last)])
+    expect(workModelHint(routedId(first), 'pl')).toBe(workModelHint(first, 'pl'))
   })
   it('finds live models by family and version in spoken order', () => {
     const ids = ['openai/gpt-6.2-astra', 'openai/gpt-6.2-sol']
