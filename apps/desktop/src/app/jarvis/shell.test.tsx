@@ -33,7 +33,17 @@ describe('Agent CzesiekShell', () => {
 
     const navigation = screen.getByRole('navigation', { name: 'Główna nawigacja' })
 
-    for (const label of ['Workspace', 'Zadania', 'Agenci', 'Rozmowy', 'Integracje', 'Więcej funkcji']) {
+    for (const label of [
+      'Workspace',
+      'Zadania',
+      'Agenci',
+      'Rozmowy',
+      'Integracje',
+      'Pamięć i mapa wiedzy',
+      'Umiejętności',
+      'Nauka AI',
+      'Więcej funkcji'
+    ]) {
       expect(within(navigation).getByRole('button', { name: label }).className).toContain('min-h-11')
     }
 
@@ -55,7 +65,17 @@ describe('Agent CzesiekShell', () => {
 
     fireEvent.keyDown(screen.getByRole('button', { name: 'Zadania' }), { key: 'End' })
 
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ustawienia' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Profil' }))
+
+    // Rows outside the primary destinations are reachable too (previously skipped).
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Integracje' }), { key: 'ArrowDown' })
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pamięć i mapa wiedzy' }))
+
+    // Search and New conversation are not rail rows: Home stays inside the keyboard loop.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Zadania' }), { key: 'Home' })
+
+    expect(document.activeElement).toBe(jarvis)
   })
 
   it('uses the real Agent Czesiek UI store and Agent CzesiekCore on the default Agent Czesiek screen', () => {
@@ -78,11 +98,15 @@ describe('Agent CzesiekShell', () => {
   it('switches the active semantic view without remounting another store', () => {
     renderShell('jarvis')
 
+    fireEvent.click(screen.getByRole('button', { name: 'Pamięć i mapa wiedzy' }))
+
+    expect(screen.getByRole('button', { name: 'Pamięć i mapa wiedzy' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('main').getAttribute('data-jarvis-view')).toBe('starmap')
+
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Więcej funkcji' }), { button: 0, ctrlKey: false })
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Pamięć i mapa wiedzy' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: screen.getAllByRole('menuitem')[0].textContent ?? '' }))
 
     expect(screen.getByRole('button', { name: 'Więcej funkcji' }).className).toContain('jarvis-nav-active')
-    expect(screen.getByRole('main').getAttribute('data-jarvis-view')).toBe('starmap')
   })
 
   it('does not nest a main landmark around runtime children that own their surface landmark', () => {

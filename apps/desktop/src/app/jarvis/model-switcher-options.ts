@@ -1,6 +1,6 @@
 import type { ModelOptionProvider } from '@/types/hermes'
 
-import { WORK_MODELS } from './work-models'
+import { workModelRank } from './work-models'
 
 export interface HermesModelGroup {
   models: string[]
@@ -26,8 +26,16 @@ export function hermesModelGroups(
     .map(provider => {
       const shortlist = provider.featured_models?.length ? provider.featured_models : (provider.models ?? [])
       const available = provider.models ?? []
-      const recommended = Object.keys(WORK_MODELS).filter(model => available.includes(model))
-      const terms = query.trim().toLowerCase().split(/[\s/-]+/).filter(Boolean)
+
+      const recommended = available
+        .filter(model => workModelRank(model) >= 0)
+        .sort((a, b) => workModelRank(a) - workModelRank(b))
+
+      const terms = query
+        .trim()
+        .toLowerCase()
+        .split(/[\s/-]+/)
+        .filter(Boolean)
 
       const models = terms.length
         ? available.filter(model => {

@@ -9,7 +9,7 @@
 
 - Liquid Glass: `apps/desktop/src/app/jarvis/liquid-glass.css` (tapeta całego okna i materiały), `src/store/interface-material.ts` (lokalny wybór stylu), `app/settings/interface-material.tsx` (przełącznik w Wygląd). Domyślnie Liquid Glass; nie zmienia natywnej przezroczystości okna ani uprawnień agenta.
 
-- Nawigacja: `apps/desktop/src/app/jarvis/navigation.tsx`; nazwa Workspace zachowuje dotychczasową trasę `/`.
+- Nawigacja: `apps/desktop/src/app/jarvis/navigation.tsx`; nazwa Workspace zachowuje dotychczasową trasę `/`. Pamięć i Umiejętności są widoczne w sekcji Wiedza (nie w „Więcej”); strzałki przechodzą po wszystkich wierszach paska.
 - Biuro: `app/agents/presets.ts` (gotowe role), `preset-list.tsx` (działy i zadania), `preset-editor.tsx` (własne role), `character-avatar.tsx` + `office-team.css` (atlas i ruch). Zapis nadal przez `preset-store.ts` z CAS; uruchomienie przez `launch-preset.ts` w nowej rozmowie.
 - Edukacja: `apps/desktop/src/app/learn/lessons.ts` (treść), `index.tsx` (lekcje i słownik), trasa `/learn` w `app/routes.ts` i `app/contrib/surfaces.tsx`.
 - Profil współpracy: `app/settings/personal-profile.tsx`; zapis `display.czesiek_profile` i bloku osobowości w `custom_prompt` do przypiętego połączenia/profilu. Onboarding zapisuje ten sam obiekt. Nowe instrukcje obowiązują od nowej rozmowy.
@@ -70,7 +70,7 @@ Sekrety i dane profilu pozostają poza repozytorium.
 - Muzyka powitalna: `apps/desktop/src/lib/jarvis-intro-music.ts` (jednorazowy start, odtwarzacz i fraza „tatuś wrócił”), `app/contrib/wiring.tsx` (start tylko w głównym oknie), `app/chat/composer/hooks/use-realtime-conversation.ts` i `use-composer-voice.ts` (transkrypcja użytkownika). Poziom mikrofonu nie uruchamia muzyki.
 
 - Wygląd i polskie ustawienia: `apps/desktop/src/app/jarvis/glass.css`, `src/i18n/{pl,en,types}.ts`. Tła: `src/assets/backgrounds/czesiek-glass-*.webp`.
-- Modele pracy: `apps/desktop/src/app/jarvis/work-models.ts` i `model-switcher-options.ts` (propozycje filtrowane katalogiem, wyszukiwanie).
+- Modele pracy: `apps/desktop/src/app/jarvis/work-models.ts` i `model-switcher-options.ts` (propozycje filtrowane katalogiem, wyszukiwanie). Klucze podpowiedzi są bez prefiksu producenta i z myślnikami (`claude-opus-5-5`), więc pasują do ID z Anthropic, OpenRouter i Nous; katalog backendu: `hermes_cli/models_catalog_static.py`.
 - Integracje i pamięć Dysku: `apps/desktop/src/app/connections/`; `drive-memory-panel.tsx` przypina żądania i cache do połączenia/profilu. Opis zakresu: [POLISH_BRAND_EXPERIENCE.md](product/POLISH_BRAND_EXPERIENCE.md).
 
 - Import z tekstu i kreator: `apps/desktop/src/app/skills/skill-create.tsx`;

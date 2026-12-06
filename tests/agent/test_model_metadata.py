@@ -253,6 +253,16 @@ class TestDefaultContextLengths:
                     base_url=base_url,
                 ) == 1_000_000
 
+    def test_current_claude_line_resolves_to_its_1m_window(self):
+        """Every current Claude family (Haiku 5.5 included) falls back to 1M, never the 200K catch-all."""
+        with patch("agent.model_metadata.get_cached_context_length", return_value=None), \
+             patch("agent.model_metadata.fetch_model_metadata", return_value={}), \
+             patch("agent.model_metadata.fetch_endpoint_model_metadata", return_value={}), \
+             patch("agent.model_metadata._query_ollama_api_show", return_value=None), \
+             patch("agent.models_dev.lookup_models_dev_context", return_value=None):
+            for model in ("claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"):
+                assert get_model_context_length(model, "https://api.anthropic.com") == DEFAULT_CONTEXT_LENGTHS["claude-fable"]
+
     def test_k3_context_is_scoped_to_confirmed_coding_endpoint(self):
         """The bare ``k3`` slug's 1 Mi context must not leak to unverified endpoints.
 

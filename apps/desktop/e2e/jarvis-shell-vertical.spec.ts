@@ -345,7 +345,7 @@ test.describe('Jarvis product shell', () => {
     const page = fixture!.page
 
     const buttons = page.locator('nav[data-jarvis-nav] [data-jarvis-nav-view]')
-    await expect(buttons).toHaveCount(4)
+    await expect(buttons).toHaveCount(7)
 
     for (const { view, hash } of MAIN_VIEWS) {
       const button = page.locator(`[data-jarvis-nav-view="${view}"]`)

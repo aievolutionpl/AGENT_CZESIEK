@@ -1056,13 +1056,14 @@ def model_supports_fast_mode(model_id: Optional[str]) -> bool:
 
 
 def _is_anthropic_fast_model(model_id: Optional[str]) -> bool:
-    """Accepts the Anthropic Fast Mode ``speed`` param (Opus 4.8 / Opus 5 only) — deliberately NOT a
-    general "fast model" check: Opus 4.7 hard-400s on it, and dedicated ``…-fast`` ids select fast
+    """Accepts the Anthropic Fast Mode ``speed`` param (Opus 5 / 5.5 and Fable 5.2) — deliberately NOT
+    a general "fast model" check: Opus 4.7 hard-400s on it, Opus 4.8 lost it on 2026-11-30, and dedicated ``…-fast`` ids select fast
     inference via the model field and must not also get it."""
     base = _strip_vendor_prefix(str(model_id or "")).split(":")[0]
     if not base.startswith("claude-") or "-fast" in base:
         return False
-    return any(v in base for v in ("opus-4-8", "opus-4.8", "opus-5"))
+    from agent.anthropic_adapter import _FAST_MODE_SUPPORTED_SUBSTRINGS
+    return any(v in base for v in _FAST_MODE_SUPPORTED_SUBSTRINGS)
 
 
 def _fast_mode_route_supported(
