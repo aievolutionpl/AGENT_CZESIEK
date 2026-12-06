@@ -983,9 +983,10 @@ class TestBuildAnthropicKwargs:
         inference via the model field and must not also get the param.
         """
         from agent.anthropic_adapter import _supports_fast_mode
-        assert _supports_fast_mode("claude-opus-4-8") is True
-        assert _supports_fast_mode("claude-opus-4.8") is True
-        assert _supports_fast_mode("anthropic/claude-opus-4-8") is True
+        # Opus 4.8 lost fast mode on 2026-11-30 (``speed`` now errors there).
+        assert _supports_fast_mode("claude-opus-4-8") is False
+        assert _supports_fast_mode("claude-opus-5-5") is True
+        assert _supports_fast_mode("claude-fable-5-2") is True
         assert _supports_fast_mode("claude-opus-5") is True
         assert _supports_fast_mode("anthropic/claude-opus-5") is True
         assert _supports_fast_mode("claude-opus-4-6") is False
@@ -1381,6 +1382,27 @@ class TestToolChoice:
             tool_choice="search",
         )
         assert kwargs["tool_choice"] == {"type": "tool", "name": "search"}
+
+    def test_forced_tool_choice_degrades_only_where_the_model_rejects_it(self):
+        """Opus/Sonnet 5.5 and Fable 5.1+ 400 on forced tool_choice; older models keep it."""
+        def choice(model, requested):
+            return build_anthropic_kwargs(
+                model=model, messages=[{"role": "user", "content": "Hi"}], tools=self._DUMMY_TOOL,
+                max_tokens=4096, reasoning_config=None, tool_choice=requested,
+            )["tool_choice"]
+
+        for model in ("claude-opus-5-5", "anthropic/claude-sonnet-5.5", "claude-fable-5-2"):
+            assert choice(model, "required") == {"type": "auto"}
+            assert choice(model, "search") == {"type": "auto"}
+        assert choice("claude-opus-4-8", "required") == {"type": "any"}
+        assert choice("claude-opus-4-8", "search") == {"type": "tool", "name": "search"}
+
+    def test_mandatory_thinking_models_never_receive_disable(self):
+        """Opus/Sonnet 5.5 400 on thinking disabled; Opus 5 still accepts it."""
+        from agent.anthropic_adapter import _accepts_thinking_disable
+        assert not _accepts_thinking_disable("claude-opus-5-5")
+        assert not _accepts_thinking_disable("anthropic/claude-sonnet-5.5")
+        assert _accepts_thinking_disable("claude-opus-5")
 
 
 

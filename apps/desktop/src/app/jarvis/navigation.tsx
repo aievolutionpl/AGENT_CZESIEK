@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { createRef, type KeyboardEvent, useMemo } from 'react'
+import type { KeyboardEvent } from 'react'
 
 import logoUrl from '@/assets/czesiek-logo.png'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -32,8 +32,16 @@ import { setSessionPickerOpen } from '@/store/session'
 
 import type { JarvisShellCopy, JarvisShellView } from './i18n'
 
-const PRIMARY = ['jarvis', 'tasks', 'agents', 'connections', 'settings'] as const
-const SECONDARY = ['starmap', 'artifacts', 'prompts', 'tools', 'webhooks', 'insights'] as const
+const PRIMARY = ['jarvis', 'tasks', 'agents', 'connections', 'starmap', 'tools', 'settings'] as const
+const SECONDARY = ['artifacts', 'prompts', 'webhooks', 'insights'] as const
+const WORK = ['jarvis', 'tasks', 'agents'] as const
+const KNOWLEDGE = ['starmap', 'tools'] as const
+
+/** Shell copy names these views after their routes; the rail uses the names people look for. */
+const LABELS: Partial<Record<keyof JarvisShellCopy['views'], { pl: string; en: string }>> = {
+  starmap: { pl: 'Pamięć i mapa wiedzy', en: 'Memory and knowledge map' },
+  tools: { pl: 'Umiejętności', en: 'Skills' }
+}
 
 const ICONS = {
   jarvis: LayoutDashboard,
@@ -68,29 +76,42 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
   const record = profiles.find(row => row.name === profile)
   const rawName = record ? profileLabel(record) : profile || 'default'
   const profileName = rawName === 'default' ? (pl ? 'Profil główny' : 'Main profile') : rawName
-  const refs = useMemo(() => PRIMARY.map(() => createRef<HTMLButtonElement>()), [])
   const moreActive = activeView === 'memory' || (SECONDARY as readonly string[]).includes(activeView)
+  const label = (view: keyof JarvisShellCopy['views']) => LABELS[view]?.[pl ? 'pl' : 'en'] ?? copy.views[view]
 
-  const navigateKeys = (index: number) => (event: KeyboardEvent<HTMLButtonElement>) => {
+  // Roving focus over every row of the rail (destinations, Conversations, More, Learn, Profile),
+  // in visual order, so keyboard users reach what pointer users see.
+  const navigateKeys = (event: KeyboardEvent<HTMLElement>) => {
+    const rail = event.currentTarget.closest('[data-jarvis-nav-rail]')
+
+    const rows = rail
+      ? Array.from(rail.querySelectorAll<HTMLButtonElement>('button.jarvis-nav-row:not([disabled])'))
+      : []
+
+    const index = rows.indexOf(event.currentTarget as HTMLButtonElement)
+
     const targets: Record<string, number> = {
-      ArrowDown: (index + 1) % PRIMARY.length,
-      ArrowRight: (index + 1) % PRIMARY.length,
-      ArrowUp: (index - 1 + PRIMARY.length) % PRIMARY.length,
-      ArrowLeft: (index - 1 + PRIMARY.length) % PRIMARY.length,
+      ArrowDown: (index + 1) % rows.length,
+      ArrowRight: (index + 1) % rows.length,
+      ArrowUp: (index - 1 + rows.length) % rows.length,
+      ArrowLeft: (index - 1 + rows.length) % rows.length,
       Home: 0,
-      End: PRIMARY.length - 1
+      End: rows.length - 1
     }
 
-    if (targets[event.key] !== undefined) {
+    if (index >= 0 && targets[event.key] !== undefined) {
       event.preventDefault()
-      refs[targets[event.key]].current?.focus()
+      rows[targets[event.key]].focus()
     }
   }
 
   const destination = (view: (typeof PRIMARY)[number]) => {
     const Icon = ICONS[view]
-    const index = PRIMARY.indexOf(view)
-    const active = activeView === view || (view === 'connections' && activeView === 'messaging')
+
+    const active =
+      activeView === view ||
+      (view === 'connections' && activeView === 'messaging') ||
+      (view === 'starmap' && activeView === 'memory')
 
     return (
       <button
@@ -99,12 +120,11 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
         data-jarvis-nav-view={view}
         key={view}
         onClick={() => onSelect(view)}
-        onKeyDown={navigateKeys(index)}
-        ref={refs[index]}
+        onKeyDown={navigateKeys}
         type="button"
       >
         <Icon className="size-5 shrink-0" />
-        <span className="truncate">{copy.views[view]}</span>
+        <span className="truncate">{label(view)}</span>
       </button>
     )
   }
@@ -151,8 +171,14 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
         <p className="hidden px-3 pt-2 text-xs font-semibold text-(--ui-text-secondary) md:block">
           {pl ? 'PRACA' : 'WORK'}
         </p>
-        {PRIMARY.filter(view => view !== 'settings' && view !== 'connections').map(destination)}
-        <button className={ROW} data-jarvis-nav-history="" onClick={() => setSessionPickerOpen(true)} type="button">
+        {WORK.map(destination)}
+        <button
+          className={ROW}
+          data-jarvis-nav-history=""
+          onClick={() => setSessionPickerOpen(true)}
+          onKeyDown={navigateKeys}
+          type="button"
+        >
           <Clock className="size-5" />
           {pl ? 'Rozmowy' : 'Conversations'}
         </button>
@@ -163,11 +189,24 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
         <p className="hidden px-3 pt-3 text-xs font-semibold text-(--ui-text-secondary) md:block">
           {pl ? 'WIEDZA' : 'KNOWLEDGE'}
         </p>
+        {KNOWLEDGE.map(destination)}
+        <button
+          aria-current={activeView === 'education' ? 'page' : undefined}
+          className={cn(ROW, activeView === 'education' && 'jarvis-nav-active')}
+          data-jarvis-nav-view="education"
+          onClick={() => onSelect('education')}
+          onKeyDown={navigateKeys}
+          type="button"
+        >
+          <Sparkles className="size-5" />
+          <span>{pl ? 'Nauka AI' : 'Learn AI'}</span>
+        </button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               aria-label={pl ? 'Więcej funkcji' : 'More features'}
               className={cn(ROW, moreActive && 'jarvis-nav-active')}
+              onKeyDown={navigateKeys}
               type="button"
             >
               <MoreHorizontal className="size-5" />
@@ -187,37 +226,21 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
                   onSelect={() => onSelect(view)}
                 >
                   <Icon className="size-5" />
-                  {view === 'starmap'
-                    ? pl
-                      ? 'Pamięć i mapa wiedzy'
-                      : 'Memory and knowledge map'
-                    : view === 'tools'
-                      ? pl
-                        ? 'Umiejętności'
-                        : 'Skills'
-                      : copy.views[view]}
+                  {label(view)}
                 </DropdownMenuItem>
               )
             })}
           </DropdownMenuContent>
         </DropdownMenu>
-        <button
-          aria-current={activeView === 'education' ? 'page' : undefined}
-          className={cn(ROW, activeView === 'education' && 'jarvis-nav-active')}
-          onClick={() => onSelect('education')}
-          type="button"
-        >
-          <Sparkles className="size-5" />
-          <span>{pl ? 'Nauka AI' : 'Learn AI'}</span>
-        </button>
       </nav>
       <div className="col-span-2 flex min-w-0 shrink-0 gap-1 border-t border-(--glass-border) pt-2 md:flex-col">
         {destination('settings')}
         <button
           aria-current={activeView === 'profile' ? 'page' : undefined}
           aria-label={copy.views.profile}
-          className={ROW}
+          className={cn(ROW, activeView === 'profile' && 'jarvis-nav-active')}
           onClick={() => onSelect('profile')}
+          onKeyDown={navigateKeys}
           type="button"
         >
           <span

@@ -180,9 +180,7 @@ describe('desktop app root Agent Czesiek integration', () => {
   ])('delegates %s to an existing production route', (label, route) => {
     renderRoot('/settings')
 
-    if (
-      ['Automatyzacje', 'Pamięć i mapa wiedzy', 'Monitor systemu', 'Pliki i wyniki', 'Umiejętności'].includes(label)
-    ) {
+    if (['Automatyzacje', 'Monitor systemu', 'Pliki i wyniki'].includes(label)) {
       fireEvent.pointerDown(screen.getByRole('button', { name: 'Więcej funkcji' }), { button: 0, ctrlKey: false })
       fireEvent.click(screen.getByRole('menuitem', { name: label }))
     } else {

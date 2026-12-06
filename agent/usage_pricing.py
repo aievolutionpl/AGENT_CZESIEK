@@ -180,6 +180,15 @@ _SNAPSHOTS: tuple[tuple[str, Optional[str], str, dict], ...] = (
     ("anthropic", _ANTHROPIC_URL, "anthropic-pricing-2026-06-intro", {
         "claude-sonnet-5": ("2.00", "10.00", "0.20", "2.50"),
     }),
+    # Claude 5.x line (first-party list prices; cache write = 1.25x input).
+    ("anthropic", _ANTHROPIC_URL, "anthropic-pricing-2026-11", {
+        ("claude-fable-5-2", "claude-mythos-5-2"): ("8.00", "40.00", "0.20", "10.00"),
+        ("claude-fable-5-1", "claude-mythos-5-1", "claude-fable-5"): ("10.00", "50.00", "1.00", "12.50"),
+        "claude-opus-5-5": ("4.00", "20.00", "0.20", "5.00"),
+        "claude-opus-5-5-fast": ("8.00", "40.00", "0.40", "10.00"),
+        "claude-opus-5": _OPUS,
+        "claude-sonnet-5-5": ("2.00", "10.00", "0.10", "2.50"),
+    }),
     ("openai", "https://openai.com/api/pricing/", "openai-pricing-2026-03-16", {
         "gpt-4o": ("2.50", "10.00", "1.25"), "gpt-4o-mini": ("0.15", "0.60", "0.075"),
         "gpt-4.1": ("2.00", "8.00", "0.50"), "gpt-4.1-mini": ("0.40", "1.60", "0.10"),
@@ -267,6 +276,13 @@ _OFFICIAL_DOCS_PRICING[("google", "gemini-2.5-pro")] = _snap(
     "1.25", "10.00", "0.125", url=_GOOGLE_URL, version="google-pricing-2026-07-07",
     tier_threshold_tokens=200_000, input_cost_per_million_above=Decimal("2.50"),
     output_cost_per_million_above=Decimal("15.00"),
+)
+# Claude Haiku 5.5 is tiered at 100K prompt tokens (whole-request rates above it).
+_OFFICIAL_DOCS_PRICING[("anthropic", "claude-haiku-5-5")] = _snap(
+    "0.10", "0.50", "0.01", "0.125", url=_ANTHROPIC_URL, version="anthropic-pricing-2026-11",
+    tier_threshold_tokens=100_000, input_cost_per_million_above=Decimal("0.50"),
+    output_cost_per_million_above=Decimal("2.50"), cache_read_cost_per_million_above=Decimal("0.05"),
+    cache_write_cost_per_million_above=Decimal("0.625"),
 )
 del _BEDROCK_URL, _ANTHROPIC_URL, _GOOGLE_URL, _OPUS, _SONNET
 
