@@ -440,7 +440,10 @@ def test_post_setup_writes_config_and_prints_summary(monkeypatch, tmp_path, caps
     assert config["memory"]["provider"] == "supermemory"
     assert saved["memory"]["provider"] == "supermemory"
     env_text = (tmp_path / ".env").read_text(encoding="utf-8")
-    assert "SUPERMEMORY_API_KEY=new-api-key" in env_text
+    from hermes_cli.provider_keyring import sealed_values
+
+    assert "new-api-key" not in env_text
+    assert sealed_values(env_text)["SUPERMEMORY_API_KEY"] == "new-api-key"
 
     out = capsys.readouterr().out
     assert "✓ Connected" in out

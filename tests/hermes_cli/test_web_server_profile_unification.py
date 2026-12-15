@@ -132,7 +132,11 @@ class TestProfileScopedMcp:
         assert worker_cfg["mcp_servers"]["profile-bearer"]["headers"] == {
             "Authorization": "Bearer ${MCP_PROFILE_BEARER_API_KEY}",
         }
-        assert secret in (isolated_profiles["worker_beta"] / ".env").read_text()
+        from hermes_cli.provider_keyring import sealed_values
+
+        worker_env = (isolated_profiles["worker_beta"] / ".env").read_text(encoding="utf-8")
+        assert secret not in worker_env
+        assert sealed_values(worker_env)["MCP_PROFILE_BEARER_API_KEY"] == secret
         assert not (isolated_profiles["default"] / ".env").exists()
         assert "profile-bearer" not in _cfg(isolated_profiles["default"]).get(
             "mcp_servers", {}

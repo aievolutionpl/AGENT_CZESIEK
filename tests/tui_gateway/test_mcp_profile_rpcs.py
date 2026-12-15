@@ -249,10 +249,14 @@ def test_set_api_key_writes_env_and_header_to_right_profile(hermes_root):
 
     # The secret is in the work profile's .env — and NOT the default profile's.
     work_env = (root / "profiles" / "work" / ".env").read_text(encoding="utf-8")
-    assert "MCP_GIZMO_API_KEY=sk-secret-123" in work_env
-    assert not (root / ".env").exists() or "sk-secret-123" not in (root / ".env").read_text(
-        encoding="utf-8"
-    )
+    from hermes_cli.provider_keyring import sealed_values
+
+    assert "sk-secret-123" not in work_env
+    assert sealed_values(work_env)[env_var] == "sk-secret-123"
+    if (root / ".env").exists():
+        default_env = (root / ".env").read_text(encoding="utf-8")
+        assert env_var not in default_env
+        assert "sk-secret-123" not in default_env
 
     # config.yaml stores only the interpolation template, never the raw secret.
     work_cfg = _read_yaml(root / "profiles" / "work" / "config.yaml")

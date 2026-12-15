@@ -170,6 +170,8 @@ npm ci
 npm run dev --workspace apps/desktop
 ```
 
+Na Windows do osobnej instalacji silnika Hermes z PowerShell służy [scripts/install.ps1](scripts/install.ps1). Jeśli korzystasz z pełnego instalatora Cześka, pomiń ten skrypt.
+
 Wybrane kontrole z katalogu głównego. Do testów Pythona na Windows użyj Git Bash i skryptu projektu.
 
 ```bash

@@ -11,6 +11,7 @@ from hermes_cli.config import (
     config_command,
     set_config_value,
 )
+from hermes_cli.provider_keyring import sealed_values
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +25,15 @@ def _isolated_hermes_home(tmp_path):
 
 def _read_env(tmp_path):
     return (tmp_path / ".env").read_text()
+
+
+def _assert_env_value(tmp_path, key, value):
+    text = _read_env(tmp_path)
+    if key.endswith("_API_KEY") or key == "GITHUB_TOKEN":
+        assert value not in text
+        assert sealed_values(text)[key] == value
+    else:
+        assert f"{key}={value}" in text
 
 
 def _read_config(tmp_path):
@@ -56,8 +66,7 @@ class TestExplicitAllowlist:
     ])
     def test_explicit_key_routes_to_env(self, key, _isolated_hermes_home):
         set_config_value(key, "test-value-123")
-        env_content = _read_env(_isolated_hermes_home)
-        assert f"{key}=test-value-123" in env_content
+        _assert_env_value(_isolated_hermes_home, key, "test-value-123")
         # Must NOT appear in config.yaml
         assert key not in _read_config(_isolated_hermes_home)
 
@@ -79,8 +88,7 @@ class TestCatchAllPatterns:
     ])
     def test_api_key_suffix_routes_to_env(self, key, _isolated_hermes_home):
         set_config_value(key, "secret-456")
-        env_content = _read_env(_isolated_hermes_home)
-        assert f"{key}=secret-456" in env_content
+        _assert_env_value(_isolated_hermes_home, key, "secret-456")
         assert key not in _read_config(_isolated_hermes_home)
 
 
