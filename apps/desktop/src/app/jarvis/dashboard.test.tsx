@@ -8,6 +8,7 @@ import { I18nProvider } from '@/i18n'
 import { JarvisDashboard } from './dashboard'
 import type { JarvisNewsItem } from './news'
 import { initialJarvisUiState } from './projector'
+import { JarvisQuickAccessCard } from './quick-access'
 import { $railHidden, $workspacePanelView } from './rail-layout'
 import type { JarvisUiState } from './types'
 
@@ -105,6 +106,25 @@ describe('Agent CzesiekDashboard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pokaż lub ukryj prawy panel' }))
     expect(screen.getByRole('complementary', { name: 'Co robi Agent Czesiek' })).toBeTruthy()
     expect(screen.getByTestId('real-chat')).toBeTruthy()
+  })
+
+  it('shows shortcuts only in the configurable quick access card', () => {
+    $railHidden.set(false)
+    renderDashboard(
+      <JarvisDashboard
+        connected={false}
+        layout="desktop"
+        rail={<JarvisQuickAccessCard connected={false} />}
+        state={fixtureState()}
+      >
+        <div>Conversation</div>
+      </JarvisDashboard>
+    )
+
+    const panel = within(screen.getByTestId('jarvis-rail'))
+
+    expect(panel.getByTestId('jarvis-rail-quick-access')).toBeTruthy()
+    expect(panel.getAllByRole('group', { name: /^Szybk/ })).toHaveLength(1)
   })
 
   it('collapses and restores the right rail without losing the conversation', () => {

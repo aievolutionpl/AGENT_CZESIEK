@@ -52,6 +52,10 @@ export function createRecoveryController(options: RecoveryOptions) {
 
       return { ok: true }
     } finally {
+      // Startup waits on this promise too. Let it proceed after the snapshot,
+      // but keep the gate assigned to reject concurrent recovery until restart ends.
+      release()
+
       if (stopped && !quitting) {
         try {
           await options.restart()
@@ -60,7 +64,6 @@ export function createRecoveryController(options: RecoveryOptions) {
         }
       }
 
-      release()
       gate = null
     }
   }

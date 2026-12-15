@@ -34,7 +34,6 @@ import { JarvisInsightsPanel } from './insights-panel'
 import { deriveJarvisMetrics } from './metrics'
 import type { JarvisNewsItem } from './news'
 import type { JarvisInsightsView } from './panel-copy'
-import { JarvisQuickAccess } from './quick-access'
 import { $railHidden, $workspacePanelView, openWorkspacePanel, setRailHidden } from './rail-layout'
 import { JarvisMemoryCard } from './rail-memory-card'
 import { ReleaseUpdateBanner } from './release-update-banner'
@@ -602,7 +601,6 @@ export function JarvisDashboard({
               <>
                 {rail}
                 {insightsPanel}
-                <JarvisQuickAccess connected={connected} label={t.jarvisShell.home.shortcutsLabel} limit={3} />
               </>
             )}
             <p className="mt-auto flex items-center justify-end gap-2 px-1 pt-2 text-xs text-(--ui-text-tertiary)">

@@ -523,18 +523,12 @@ test.afterEach(async () => {
 })
 
 test.describe('remote gateway session token at rest', () => {
-  test('with keychain encryption opted IN, a newly configured token is never written to userData in plaintext, and still works after restart', async () => {
+  test('by default a newly configured token is never written to userData in plaintext, and still works after restart', async () => {
     const fake = gateway!
     sandbox = createSandbox('at-rest-fresh')
 
-    // Keychain-backed encryption is opt-in (default OFF — see
-    // electron/secret-storage-policy.ts). This test covers the opted-IN
-    // posture, so seed the policy the way the Settings toggle writes it.
-    fs.writeFileSync(
-      path.join(sandbox.userDataDir, 'secure-token-storage.json'),
-      JSON.stringify({ migrated: true, on: true }),
-      'utf8',
-    )
+    // No saved preference. This must exercise the production secure default.
+    expect(fs.existsSync(path.join(sandbox.userDataDir, 'secure-token-storage.json'))).toBe(false)
 
     const first = await launchAgainst(sandbox)
     app = first.app
@@ -657,18 +651,15 @@ test.describe('remote gateway session token at rest', () => {
     ).toContain(SENTINEL_TOKEN)
   })
 
-  /**
-   * The DEFAULT posture: keychain encryption opted out (no policy file at
-   * all). Saving a token must (a) succeed without ever touching safeStorage
-   * — this is the whole point of the opt-in: no macOS Keychain dialog on
-   * machines with a broken login keychain — (b) store the token with a
-   * non-safeStorage encoding at 0600, and (c) round-trip it across a
-   * restart. The plaintext-on-disk trade-off is the user's chosen (default)
-   * mode; owner-only file bits remain the at-rest boundary.
-   */
-  test('with the default policy (no keychain), a token saves without secure storage, is owner-only on disk, and survives a restart', async () => {
+  test('after an explicit keychain opt-out, a token is owner-only on disk and survives a restart', async () => {
     const fake = gateway!
-    sandbox = createSandbox('at-rest-default')
+    sandbox = createSandbox('at-rest-opt-out')
+    // Only the versioned preference written by Settings represents consent.
+    fs.writeFileSync(
+      path.join(sandbox.userDataDir, 'secure-token-storage.json'),
+      JSON.stringify({ version: 2, migrated: true, on: false }),
+      'utf8',
+    )
 
     const first = await launchAgainst(sandbox)
     app = first.app
@@ -676,11 +667,10 @@ test.describe('remote gateway session token at rest', () => {
     const userDataDir = await resolveUserDataDir(app)
     const connectionFile = path.join(userDataDir, 'connection.json')
 
-    // Must succeed regardless of host keyring state — the default policy
-    // never consults safeStorage, so "no keyring" cannot refuse the save.
+    // An explicit opt-out must also work on a host without a keyring.
     const saved = await saveRemoteToken(first.page, fake.url, SENTINEL_TOKEN)
 
-    expect(saved.error, 'the default (opted-out) policy must save without secure storage').toBeNull()
+    expect(saved.error, 'the explicit opt-out must save without secure storage').toBeNull()
     expect(saved.config?.remoteTokenSet).toBe(true)
 
     // Not a safeStorage blob, and owner-only on disk.
@@ -690,7 +680,7 @@ test.describe('remote gateway session token at rest', () => {
       'connection.json is group/other-accessible; owner-only bits are the at-rest boundary for opted-out storage',
     )
 
-    // Round trip across a restart, same witness as the opted-in test.
+    // Round trip across a restart, same witness as the default-policy test.
     await app.close().catch(() => undefined)
     app = null
 

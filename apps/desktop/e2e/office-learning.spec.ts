@@ -68,13 +68,13 @@ test('office teammates, learning and profile settings work through the product s
         )
         localStorage.setItem(
           `ai-evolution-jarvis-tips-v1:${key.slice(prefix.length)}`,
-          JSON.stringify({ version: 1, autoOpened: true, completed: true })
+          JSON.stringify({ version: 1, autoOpen: false, dismissedIds: [] })
         )
       }
     })
     await page.reload()
     await waitForAppReady(fixture, 120_000, 'pl')
-    const later = page.getByRole('button', { name: /Wybiorę dostawcę później|I'll choose provider later/ })
+    const later = page.getByRole('button', { name: /Wybiorę dostawcę później|I'll choose (?:a )?provider later/ })
 
     if (
       await later.waitFor({ state: 'visible', timeout: 3_000 }).then(
