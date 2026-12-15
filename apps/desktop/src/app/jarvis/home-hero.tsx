@@ -107,26 +107,26 @@ export function JarvisHomeHero({
       }
     >
       <section
-        aria-labelledby="jarvis-home-title"
+        aria-labelledby={listening ? undefined : 'jarvis-home-title'}
         className={cn(
-          'jarvis-home relative flex h-full w-full max-w-4xl flex-col items-center justify-center gap-2 px-3 pt-3 pb-8 text-center [--jarvis-hero-size:min(340px,max(140px,calc(var(--jarvis-available-height,500px)_-_230px)),88cqw)] @2xl:[--jarvis-hero-size:min(560px,max(200px,calc(var(--jarvis-available-height,650px)_-_210px)),74cqw)]',
+          'jarvis-home relative flex h-full w-full max-w-4xl flex-col items-center justify-center px-3 pb-6 text-center [--jarvis-hero-size:min(448px,max(108px,calc(var(--jarvis-available-height,500px)_-_220px)),78cqw)]',
           className
         )}
         data-testid="jarvis-home-hero"
       >
         {listening ? null : (
-          <div className="jarvis-home__caption flex flex-col items-center gap-2 rounded-2xl px-5 py-3">
+          <div className="jarvis-home__caption flex flex-col items-center gap-2 px-2">
             <h1
-              className="text-2xl font-semibold leading-tight tracking-tight text-(--ui-text-primary) @2xl:text-3xl"
+              className="text-3xl font-semibold leading-tight tracking-tight text-(--ui-text-primary) @2xl:text-4xl"
               id="jarvis-home-title"
             >
               {name ? `${name}, ${greeting.charAt(0).toLowerCase()}${greeting.slice(1)}` : greeting}
             </h1>
-            <p className="text-base text-(--ui-text-secondary) @2xl:text-lg">{copy.subtitle}</p>
+            <p className="max-w-md text-sm text-(--ui-text-secondary) @lg:text-base">{copy.subtitle}</p>
           </div>
         )}
 
-        <div className="jarvis-home__orb relative my-2 grid w-(--jarvis-hero-size) max-w-full shrink-0 place-items-center">
+        <div className="jarvis-home__orb relative grid w-(--jarvis-hero-size) max-w-full shrink-0 place-items-center">
           <JarvisCore live taskPhase={state.task.phase} variant="hero" voice={orbVoice} />
         </div>
         {listening ? <VoiceWave active={orbVoice === 'listening' || orbVoice === 'speaking'} /> : null}

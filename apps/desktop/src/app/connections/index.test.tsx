@@ -16,11 +16,18 @@ function Where() {
 }
 
 const api = vi.fn(async ({ path }: { path: string }) =>
-  path.startsWith('/api/trust')
-    ? { levels: { google: 'ask' }, log: [] }
-    : path.startsWith('/api/connections/status')
-      ? { github: 'connected', google: 'missing', notion: 'missing' }
-      : { can_send_mail: false, client_secret: false, connected: false, services: [], token: false }
+  path.startsWith('/api/mcp/catalog')
+    ? {
+        entries: [
+          { name: 'canva', description: 'Design', installed: false },
+          { name: 'linear', description: 'Issues', installed: true }
+        ]
+      }
+    : path.startsWith('/api/trust')
+      ? { levels: { google: 'ask' }, log: [] }
+      : path.startsWith('/api/connections/status')
+        ? { github: 'connected', google: 'missing', notion: 'missing' }
+        : { can_send_mail: false, client_secret: false, connected: false, services: [], token: false }
 )
 
 function renderPage() {
@@ -48,6 +55,14 @@ afterEach(() => {
 })
 
 describe('ConnectionsView', () => {
+  it('opens the selected Hermes connector for setup without installing it', async () => {
+    renderPage()
+    const entry = await screen.findByRole('button', { name: /canva.*Konfiguruj/i })
+    fireEvent.click(entry)
+    expect(screen.getByTestId('where').textContent).toContain('?tab=mcp&connector=canva')
+    expect(api.mock.calls.some(([request]) => request.path.includes('/catalog/install'))).toBe(false)
+  })
+
   it('starts a guided setup in a fresh conversation, with the request waiting in the composer', () => {
     renderPage()
 
@@ -98,7 +113,9 @@ describe('ConnectionsView', () => {
 
     const email = screen.getByText(pl.jarvisConnections.entries.email.name).closest('article')!
     const phone = screen.getByText(pl.jarvisConnections.entries.phone.name).closest('article')!
-    expect(within(email as HTMLElement).getByRole('button', { name: pl.jarvisConnections.setupWithJarvis })).toBeTruthy()
+    expect(
+      within(email as HTMLElement).getByRole('button', { name: pl.jarvisConnections.setupWithJarvis })
+    ).toBeTruthy()
     expect(within(phone as HTMLElement).getByRole('button', { name: pl.jarvisConnections.openSettings })).toBeTruthy()
     expect(screen.getByText(pl.jarvisConnections.entries.google.name)).toBeTruthy()
     expect(screen.getByText(pl.jarvisConnections.entries.github.name)).toBeTruthy()

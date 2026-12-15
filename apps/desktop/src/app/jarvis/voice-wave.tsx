@@ -2,6 +2,9 @@ import { useEffect, useRef } from 'react'
 
 import { $micLevel, clampMicLevel } from '@/store/voice-level'
 
+import { useReducedMotion } from './core'
+import { listenToStillAudio } from './plasma-still'
+
 /** Bars in the wave; odd, so one bar sits exactly in the middle. */
 export const WAVE_BARS = 27
 
@@ -27,8 +30,9 @@ export function waveTargets(level: number, phase: number, bars = WAVE_BARS): num
  * microphone (or of the assistant's voice while it speaks). Resting bars are dots, so the row is a quiet
  * line when nobody talks, and it draws nothing at all while inactive.
  */
-export function VoiceWave({ active, reducedMotion = false }: { active: boolean; reducedMotion?: boolean }) {
+export function VoiceWave({ active, reducedMotion: reduce = false }: { active: boolean; reducedMotion?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const reducedMotion = useReducedMotion() || reduce
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -86,12 +90,29 @@ export function VoiceWave({ active, reducedMotion = false }: { active: boolean; 
       ctx.globalAlpha = 1
     }
 
+    if (reducedMotion) {
+      const redraw = () => {
+        opacity = active ? 1 : 0
+        const goals = waveTargets($micLevel.get(), 0)
+
+        for (let i = 0; i < WAVE_BARS; i += 1) {
+          bars[i] = goals[i]!
+        }
+
+        draw()
+      }
+
+      redraw()
+
+      return active ? listenToStillAudio(redraw) : undefined
+    }
+
     const loop = () => {
       opacity += ((active ? 1 : 0) - opacity) * 0.12
-      smooth += (($micLevel.get() || 0) - smooth) * (reducedMotion ? 0.05 : 0.35)
+      smooth += (($micLevel.get() || 0) - smooth) * 0.35
       phase += 0.06
 
-      const goals = waveTargets(smooth, reducedMotion ? 0 : phase)
+      const goals = waveTargets(smooth, phase)
 
       for (let i = 0; i < WAVE_BARS; i += 1) {
         bars[i] = bars[i]! + (goals[i]! - bars[i]!) * 0.4

@@ -174,6 +174,7 @@ describe('ParticleOrb', () => {
 
     class TestPath {
       moveTo() {}
+      bezierCurveTo() {}
       quadraticCurveTo() {}
       closePath() {}
     }
@@ -184,6 +185,9 @@ describe('ParticleOrb', () => {
       arc() {},
       beginPath() {},
       clip() {},
+      translate() {},
+      rotate() {},
+      scale() {},
       createConicGradient: gradient,
       createLinearGradient: gradient,
       createRadialGradient: gradient,
@@ -208,6 +212,7 @@ describe('ParticleOrb', () => {
       level: 0,
       links: [0, 1, 2, 3],
       motion: orb.motion,
+      phase: 0,
       outline: new Float32Array(48).fill(30),
       positions: new Float32Array([0, 0, 0, 0.1, 0, 0, 0, 0, 0, 0.1, 0, 0]),
       projected: new Float32Array([0, 0, 0.2, 10, 0, 0.2, 0, 10, 0.8, 10, 10, 0.8])
@@ -229,6 +234,7 @@ describe('ParticleOrb', () => {
 
     class TestPath {
       moveTo() {}
+      bezierCurveTo() {}
       quadraticCurveTo() {}
       closePath() {}
     }
@@ -241,6 +247,9 @@ describe('ParticleOrb', () => {
       },
       beginPath() {},
       clip() {},
+      translate() {},
+      rotate() {},
+      scale() {},
       createConicGradient: gradient,
       createLinearGradient: gradient,
       createRadialGradient: gradient,
@@ -262,6 +271,7 @@ describe('ParticleOrb', () => {
       level: 0,
       links: [],
       motion: orb.motion,
+      phase: 0,
       outline: new Float32Array(48).fill(10),
       positions: new Float32Array(12),
       projected: new Float32Array([0, 0, 0.8, 6, 6, 0.8, 0, -5, 0.8, 40, 0, 0.8])

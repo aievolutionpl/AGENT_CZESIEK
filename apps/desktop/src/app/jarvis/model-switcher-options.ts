@@ -43,7 +43,13 @@ export function hermesModelGroups(
 
             return terms.every(term => name.includes(term))
           })
-        : [...new Set([...recommended, ...shortlist.filter(model => available.includes(model))])].slice(0, limit)
+        : [
+            ...new Set([
+              ...recommended,
+              ...shortlist.filter(model => available.includes(model)),
+              ...(limit === Infinity ? available : [])
+            ])
+          ].slice(0, limit)
 
       if (!terms.length && current.model && provider.slug === current.provider && !models.includes(current.model)) {
         models.unshift(current.model)

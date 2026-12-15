@@ -561,6 +561,27 @@ Zacznij od [mapy repozytorium](docs/REPO_MAP.md), wybierz obszar i przeczytaj je
 | `hermes_cli/`, `web/` | Konfiguracja, API (`web_routers/`), tablica pracy głosu i panel webowy. |
 | `sales-site/` | Osobna, statyczna strona prezentująca produkt. |
 
+### Hermes jako osobny subagent Cześka
+
+Czesiek może wysyłać zadania z `delegate_task` do [Hermes Agent 1.0.4](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.4) przez ACP. Czesiek prowadzi rozmowę, zarządza listą zadań i odbiera raporty. Wersja desktopowa zachowuje własny backend do obsługi głosu, pamięci i integracji. Zewnętrzny Hermes uruchamia własną bramę oraz korzysta z własnej konfiguracji modelu. Pierwsze zadanie może potrwać dłużej podczas uruchamiania bramy.
+
+Polecenia wykonaj w środowisku Pythona Cześka dla wybranego profilu. Potrzebne są Git i uv. Instalator pobiera przypięty commit, weryfikuje jego identyfikator i zakłada osobne środowisko Python 3.14 z zależnościami z pliku `uv.lock`.
+
+```sh
+python -m hermes_cli.hermes_worker install
+python -m hermes_cli.hermes_worker setup
+python -m hermes_cli.hermes_worker enable
+python -m hermes_cli.hermes_worker status
+```
+
+Źródła trafiają do `$HERMES_HOME/hermes-v1.0.4`, a ustawienia i historia subagenta do `$HERMES_HOME/hermes-worker-home`. Polecenie `setup` otwiera konfigurację dostawcy po stronie Hermesa. Polecenie `enable` ustawia `delegation.provider` na `hermes-acp` i odmawia nadpisania istniejącego wyboru innego dostawcy. Zacznij nową rozmowę i zleć zadanie w zakładce **Agenci**. Wynik oraz status sprawdzisz w przebiegu delegacji. Zadanie i przekazany kontekst mogą trafić do dostawcy modelu subagenta. Osobny profil nie zapewnia izolacji systemu plików.
+
+Polecenie `python -m hermes_cli.hermes_worker check-update` porównuje przypiętą wersję z najnowszym stabilnym wydaniem na GitHubie. Zmiana wersji wymaga świadomej aktualizacji tagu i SHA w `hermes_cli/hermes_worker.py` oraz ponownego testu delegowania. Polecenie `python -m hermes_cli.hermes_worker disable` przywraca dziedziczenie dostawcy bez kasowania danych subagenta.
+
+W **Opcjach rozmowy** otwórz **Model zadań** i wybierz **Wszystkie modele** lub **Odśwież listę**. Lista dotyczy aktywnego połączenia i profilu Cześka. **Integracje** przeszukują także katalog MCP Hermesa. Wybór wpisu prowadzi do konfiguracji, gdzie osobno zatwierdzasz instalację. Dostępne są m.in. [Exa Search](https://exa.ai/docs/get-started/exa-mcp), [OpenAI Docs](https://developers.openai.com/learn/docs-mcp) i [Cloudflare Docs](https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/). Zapytania oraz adresy stron są przekazywane wybranej usłudze. Wariant Exa bez klucza ma limit zapytań.
+
+W ustawieniach przeglądarki wybierz **Otwórz przeglądarkę**, aby pracować w osobnym oknie Cześka. Logowanie do Google to niezależna czynność. Rolę **Przeglądarka · Weryfikacja źródeł** znajdziesz w zakładce **Agenci**. Rola korzysta z narzędzi udostępnionych wykonawcy zadania.
+
 ### Upstream i zgodność
 
 Repozytorium jest dystrybucją silnika Hermes Agent. `scripts/upstream_watch.py` i workflow `upstream-watch` (co poniedziałek) zbierają zmiany z upstreamu od ostatniego przeglądu, pogrupowane po obszarach, z plikami zmienionymi po obu stronach (tam będą konflikty). Wynik trafia do jednego zgłoszenia z etykietą `upstream-watch`; nic nie jest scalane automatycznie. Identyfikatorów instalacji, protokołu i profili nie zmieniaj tylko po to, by usunąć starszą nazwę — mogą być potrzebne do zgodności z aktualizacjami.

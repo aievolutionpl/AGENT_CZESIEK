@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Loader2, Mic, MicOff, Power, Volume2, Wrench } from '@/lib/icons'
+import { AlertCircle, CheckCircle2, Loader2, Mic, Power, Volume2, Wrench } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 
 import type { JarvisTaskPhase, JarvisUiState, JarvisVoiceState } from './types'
@@ -67,7 +67,7 @@ function Chip({
       )}
       title={typeof children === 'string' ? children : undefined}
     >
-      <Icon className={cn('size-3.5 shrink-0', spin && 'animate-spin')} />
+      <Icon className={cn('size-3.5 shrink-0', spin && 'motion-safe:animate-spin')} />
       <span className={compact ? 'sr-only' : 'truncate'}>{children}</span>
     </span>
   )
@@ -76,8 +76,8 @@ function Chip({
 export function JarvisStatusStrip({ className, compact = false, connected, copy, state }: StatusStripProps) {
   const phase = state.task.phase
   const tone = taskTone(phase)
-  const TaskIcon = phase === 'verified' ? CheckCircle2 : phase === 'failed' ? AlertCircle : Loader2
-  const VoiceIcon = state.voice === 'speaking' ? Volume2 : state.voice === 'idle' ? MicOff : Mic
+  const TaskIcon = phase === 'verified' || phase === 'idle' ? CheckCircle2 : phase === 'failed' ? AlertCircle : Loader2
+  const VoiceIcon = state.voice === 'speaking' ? Volume2 : Mic
   const toolRunning = state.activeTool !== null
 
   return (
@@ -99,13 +99,11 @@ export function JarvisStatusStrip({ className, compact = false, connected, copy,
           {state.activeTool.label}
         </Chip>
       ) : null}
-      <Chip
-        compact={compact}
-        icon={VoiceIcon}
-        tone={state.voice === 'error' ? 'warn' : state.voice === 'idle' ? 'muted' : 'accent'}
-      >
-        {copy.voice[state.voice]}
-      </Chip>
+      {state.voice !== 'idle' ? (
+        <Chip compact={compact} icon={VoiceIcon} tone={state.voice === 'error' ? 'warn' : 'accent'}>
+          {copy.voice[state.voice]}
+        </Chip>
+      ) : null}
     </section>
   )
 }

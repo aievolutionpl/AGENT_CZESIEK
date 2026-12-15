@@ -23,6 +23,8 @@ export const getBrowserStatus = (profile?: ProfileScope) => call(profile, '/api/
 
 export const setBrowserMode = (mode: BrowserMode, profile?: ProfileScope) => call(profile, '/api/browser/mode', { mode })
 
+export const openAgentBrowser = (profile?: ProfileScope) => call(profile, '/api/browser/open', {})
+
 export const openBrowserSignIn = (profile?: ProfileScope) => call(profile, '/api/browser/open-signin', {})
 
 export const importBrowserLogins = (profile?: ProfileScope) => call(profile, '/api/browser/import', {})

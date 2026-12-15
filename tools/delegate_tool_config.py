@@ -373,6 +373,18 @@ def _resolve_delegation_credentials(cfg: dict, parent_agent) -> dict:
     explicit_request_overrides = cfg.get("request_overrides") if isinstance(cfg.get("request_overrides"), dict) else None
     is_native_sdk_provider = (values["provider"] or "").strip().lower() in _NATIVE_SDK_PROVIDERS
 
+    if values["provider"] == "hermes-acp":
+        # Only the local, version-checked interpreter can own this route.
+        # The existing ACP client handles streaming and permission denials.
+        if values["base_url"] or values["api_key"] or explicit_request_overrides:
+            raise ValueError("Configure credentials in the Hermes worker profile, not in delegation.")
+        from hermes_cli.hermes_worker import worker_command
+        command, args = worker_command()
+        return _credential_bundle(
+            values["model"] or "hermes-acp", "hermes-acp", "acp://hermes",
+            "hermes-acp", "chat_completions", None, command=command, args=args,
+        )
+
     if values["base_url"] and not is_native_sdk_provider:
         return _direct_endpoint_credentials(values, explicit_request_overrides)
     if not values["provider"]:

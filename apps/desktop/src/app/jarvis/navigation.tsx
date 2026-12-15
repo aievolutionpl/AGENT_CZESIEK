@@ -116,6 +116,7 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
     return (
       <button
         aria-current={active ? 'page' : undefined}
+        aria-label={label(view)}
         className={cn(ROW, active && 'jarvis-nav-active')}
         data-jarvis-nav-view={view}
         data-jarvis-roving=""
@@ -132,11 +133,11 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
 
   return (
     <aside
-      className="jarvis-navigation jarvis-glass-strong grid min-h-0 w-full shrink-0 grid-cols-[1fr_auto] gap-2 p-2 md:m-2 md:mr-0 md:flex md:h-[calc(100%-1rem)] md:w-56 md:flex-col md:gap-3 md:rounded-3xl md:p-3"
+      className="jarvis-navigation jarvis-glass-strong grid min-h-0 w-full shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1 p-2 md:m-2 md:mr-0 md:flex md:h-[calc(100%-1rem)] md:w-56 md:flex-col md:items-stretch md:gap-2 md:rounded-3xl md:p-3"
       data-jarvis-nav-rail=""
     >
       <div className="flex min-w-0 items-center gap-3 px-1 py-1">
-        <img alt="" className="size-11 shrink-0 object-contain" src={logoUrl} />
+        <img alt="" className="size-9 shrink-0 object-contain md:size-11" src={logoUrl} />
         <div className="min-w-0">
           <div className="jarvis-wordmark text-base font-semibold">{copy.productName}</div>
           <div className="jarvis-brand-signature">AI Evolution Polska</div>
@@ -166,7 +167,7 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
       </button>
       <nav
         aria-label={copy.navigationLabel}
-        className="col-span-2 flex min-h-0 min-w-0 gap-1 overflow-x-auto [&>button]:max-md:w-auto md:flex-1 md:flex-col md:overflow-x-hidden md:overflow-y-auto"
+        className="col-span-full row-start-2 flex min-h-0 min-w-0 gap-1 overflow-x-auto [&>button]:max-md:w-auto md:flex-1 md:flex-col md:overflow-x-hidden md:overflow-y-auto"
         data-jarvis-nav=""
       >
         <p className="hidden px-3 pt-2 text-xs font-semibold text-(--ui-text-secondary) md:block">
@@ -237,7 +238,7 @@ export function JarvisNavigation({ activeView, copy, onSelect }: JarvisNavigatio
           </DropdownMenuContent>
         </DropdownMenu>
       </nav>
-      <div className="col-span-2 flex min-w-0 shrink-0 gap-1 border-t border-(--glass-border) pt-2 md:flex-col">
+      <div className="jarvis-account col-start-3 row-start-1 flex min-w-0 shrink-0 gap-1 border-(--glass-border) md:flex-col md:border-t md:pt-2">
         {destination('settings')}
         <button
           aria-current={activeView === 'profile' ? 'page' : undefined}

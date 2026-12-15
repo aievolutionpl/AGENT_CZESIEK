@@ -141,6 +141,7 @@ def test_catalog_accepts_declared_credential(
     client: TestClient,
     catalog_env: Path,
     monkeypatch: pytest.MonkeyPatch,
+    isolated_provider_keyring,
 ):
     import hermes_cli.mcp_catalog as mcp_catalog
 
@@ -159,9 +160,14 @@ def test_catalog_accepts_declared_credential(
 
     assert response.status_code == 200
     assert installs == ["demo"]
-    assert "DEMO_API_KEY=valid-demo-value" in (
-        catalog_env / ".env"
-    ).read_text(encoding="utf-8")
+    from hermes_cli.config import invalidate_env_cache, load_env
+    from hermes_cli.provider_keyring import MARKER
+
+    stored = (catalog_env / ".env").read_text(encoding="utf-8")
+    assert f"DEMO_API_KEY={MARKER}" in stored
+    assert "valid-demo-value" not in stored
+    invalidate_env_cache()
+    assert load_env()["DEMO_API_KEY"] == "valid-demo-value"
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 
 import { type CodeEditorApi } from '@/components/chat/code-editor'
 import { JsonDocumentEditor } from '@/components/chat/json-document-editor'
@@ -350,6 +351,8 @@ export function McpTab({ gateway, profile }: { gateway: HermesGateway | null; pr
   const { t } = useI18n()
   const m = t.settings.mcp
   const activeSessionId = useStore($activeSessionId)
+  const [searchParams] = useSearchParams()
+  const requestedConnector = searchParams.get('connector')
 
   // The profile this tab configures: the Capabilities profile-scope selector's
   // choice (`profile`) when set, otherwise the app-wide active profile. Every
@@ -429,7 +432,13 @@ export function McpTab({ gateway, profile }: { gateway: HermesGateway | null; pr
   const servers = useMemo(() => getServers(config ?? null), [config])
 
   // Config/document order, not alphabetical — the list mirrors mcp.json.
-  const names = useMemo(() => Object.keys(servers), [servers])
+  const names = useMemo(() => {
+    const all = Object.keys(servers)
+
+    return requestedConnector && all.includes(requestedConnector)
+      ? [requestedConnector, ...all.filter(name => name !== requestedConnector)]
+      : all
+  }, [servers, requestedConnector])
 
   // Key by the SCOPED profile — installed/enabled badges are per-profile, so
   // sharing one cache across profiles would flash the previous profile's state
@@ -448,10 +457,12 @@ export function McpTab({ gateway, profile }: { gateway: HermesGateway | null; pr
   // above, with live status. Match by catalog `installed` flag or a config
   // entry under the same name (covers a just-saved doc the catalog refetch
   // hasn't caught up with yet).
-  const availableCatalog = useMemo(
-    () => catalog.filter((entry: McpCatalogEntry) => !entry.installed && !(entry.name in servers)),
-    [catalog, servers]
-  )
+  const availableCatalog = useMemo(() => {
+    const entries = catalog.filter((entry: McpCatalogEntry) => !entry.installed && !(entry.name in servers))
+    const selected = entries.find(entry => entry.name === requestedConnector)
+
+    return selected ? [selected, ...entries.filter(entry => entry !== selected)] : entries
+  }, [catalog, servers, requestedConnector])
 
   const descriptionFor = (serverName: string, server: Record<string, unknown>): null | string => {
     const lower = serverName.toLowerCase()

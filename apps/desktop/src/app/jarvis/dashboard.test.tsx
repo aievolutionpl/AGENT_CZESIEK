@@ -183,6 +183,34 @@ describe('Agent CzesiekDashboard', () => {
     expect(screen.queryByText(/Chris/i)).toBeNull()
   })
 
+  it('keeps the default profile private and retires the greeting once work begins', () => {
+    renderDashboard(
+      <JarvisDashboard connected profileDisplayName=" default " state={fixtureState()}>
+        <div />
+      </JarvisDashboard>
+    )
+
+    expect(screen.queryByText(/default/i)).toBeNull()
+    cleanup()
+    renderDashboard(
+      <JarvisDashboard connected profileDisplayName="Ada" state={fixtureState({ taskPhase: 'running' })}>
+        <div />
+      </JarvisDashboard>
+    )
+    expect(screen.queryByText(/od czego zaczynamy/i)).toBeNull()
+    expect(screen.getByText('W toku')).toBeTruthy()
+  })
+
+  it('leaves the answer in the transcript when it is already present there', () => {
+    renderDashboard(
+      <JarvisDashboard connected hasTranscript state={fixtureState({ result: 'Wynik', taskPhase: 'verified' })}>
+        <div>Wynik</div>
+      </JarvisDashboard>
+    )
+    expect(screen.getAllByText('Wynik')).toHaveLength(1)
+    expect(screen.getByText('Zakończono')).toBeTruthy()
+  })
+
   it('only raises a connection chip when the connection is lost', () => {
     // Connected is the status bar's job; a chip would say the same thing twice.
     const { rerender } = renderDashboard(

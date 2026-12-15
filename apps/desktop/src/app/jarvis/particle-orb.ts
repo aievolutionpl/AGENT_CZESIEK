@@ -464,6 +464,7 @@ export class ParticleOrb {
       level: this.level,
       links: this.links,
       motion: this.current,
+      phase: this.phase,
       outline: this.outlineRadii,
       positions: this.positions,
       projected: this.projected

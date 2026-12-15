@@ -1,0 +1,19 @@
+# Added by AI Evolution Polska to the Czesiek distribution.
+manifest_version: 1
+name: openai-docs
+description: Search and read official OpenAI API, Codex and ChatGPT developer documentation.
+source: https://developers.openai.com/learn/docs-mcp
+transport:
+  type: http
+  url: https://developers.openai.com/mcp
+auth:
+  type: none
+suggest:
+  keywords:
+    - openai docs
+    - codex docs
+    - dokumentacja openai
+  hosts:
+    - developers.openai.com
+post_install: |
+  Read-only developer documentation. No API key is required.

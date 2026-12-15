@@ -64,8 +64,9 @@ export function PlasmaCanvas({
     let width = 0
     let height = 0
     let smoothed = 0
-    const started = performance.now()
-    let last = started
+    let last = performance.now()
+    let elapsed = 0
+    let nextPaint = 0
 
     const resize = () => {
       ;({ width, height } = sizePlasmaCanvas(canvas, ctx))
@@ -75,13 +76,14 @@ export function PlasmaCanvas({
       const current = inputs.current
 
       const target = current.audioActive ? clampMicLevel(current.live ? $micLevel.get() : current.audioLevel) : 0
-
-      smoothed = reducedMotion ? target : smoothed + (target - smoothed) * 0.18
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
+      elapsed += dt
+      smoothed = reducedMotion ? target : smoothed + (target - smoothed) * (1 - Math.exp(-12 * dt))
 
       if (reducedMotion) {
         orb.settle({ level: smoothed, signal: current.signal, tone: current.tone })
       } else {
-        orb.step((now - last) / 1000, { level: smoothed, signal: current.signal, tone: current.tone })
+        orb.step(dt, { level: smoothed, signal: current.signal, tone: current.tone })
       }
 
       last = now
@@ -91,18 +93,33 @@ export function PlasmaCanvas({
         orb,
         surface: current.surface,
         signal: current.signal,
-        time: reducedMotion ? 0 : (now - started) / 1000,
+        time: reducedMotion ? 0 : elapsed,
         tone: current.tone
       })
     }
 
     const loop = (now: number) => {
-      paint(now)
+      // A resting sphere only drifts. Limit its redraws, especially on
+      // high refresh rate displays, but respond to speech immediately.
+      const { audioActive, tone } = inputs.current
+      const interval = 1000 / (tone === 'idle' ? 30 : 60)
+
+      if (now >= nextPaint - 0.5 || (audioActive && now - last >= interval - 0.5)) {
+        paint(now)
+        nextPaint = Math.max(nextPaint + interval, now + interval * 0.5)
+      }
+
       frame = requestAnimationFrame(loop)
     }
 
     const start = () => {
       cancelAnimationFrame(frame)
+
+      if (document.hidden) {
+        return
+      }
+
+      nextPaint = 0
 
       if (reducedMotion) {
         paint(performance.now())
@@ -130,7 +147,7 @@ export function PlasmaCanvas({
         ? new ResizeObserver(() => {
             resize()
 
-            if (reducedMotion) {
+            if (!document.hidden) {
               paint(performance.now())
             }
           })

@@ -58,6 +58,8 @@ export interface JarvisDashboardProps {
    * greeting — the header drops both so the screen says each thing once.
    */
   home?: boolean
+  /** A populated chat already displays the answer and owns its scroll position. */
+  hasTranscript?: boolean
   layout?: DashboardLayout
   /** The digest built from real update status and real session events. */
   news?: readonly JarvisNewsItem[]
@@ -79,7 +81,7 @@ function greeting(
 ): string {
   const name = profileDisplayName?.trim()
 
-  return name ? copy.emptyGreeting(name) : copy.emptyGreeting()
+  return name && name.toLowerCase() !== 'default' ? copy.emptyGreeting(name) : copy.emptyGreeting()
 }
 
 function dashboardLayoutForViewport(): DashboardLayout {
@@ -135,15 +137,16 @@ function useDashboardLayout(override: DashboardLayout | undefined): DashboardLay
   return layout
 }
 
-/**
- * Home's top bar: today's date with a sun or moon for the part of the day on
- * the left, the tips deck and focus mode on the right.
- */
+/** Keep panel switches in the same place on home and in the conversation. */
 function HomeTopBar({
+  activity,
+  back,
   connected,
   openTips,
   switcher
 }: {
+  activity?: ReactNode
+  back?: ReactNode
   connected: boolean
   openTips: () => void
   switcher?: ReactNode
@@ -180,7 +183,7 @@ function HomeTopBar({
   ]
 
   return (
-    <div className="flex w-full items-center gap-1.5">
+    <div className="jarvis-toolbar flex w-full flex-wrap items-center gap-1.5">
       <div className="flex min-w-0 items-center gap-2 text-sm font-medium text-(--ui-text-secondary)">
         <Button
           aria-label={pl ? 'Pokaż lub ukryj lewy panel' : 'Show or hide the left panel'}
@@ -193,6 +196,7 @@ function HomeTopBar({
         >
           <PanelLeftIcon />
         </Button>
+        {back}
       </div>
       <div className="ml-auto flex min-w-0 items-center gap-1.5">
         <Button
@@ -275,17 +279,19 @@ function HomeTopBar({
             ))}
           </PopoverContent>
         </Popover>
-        <Button
-          aria-label={pl ? 'Pokaż lub ukryj prawy panel' : 'Show or hide the right panel'}
-          aria-pressed={!railHidden}
-          className="jarvis-glass jarvis-glass-hover rounded-full"
-          onClick={() => setRailHidden(!railHidden)}
-          size="icon"
-          type="button"
-          variant="secondary"
-        >
-          <PanelRightIcon />
-        </Button>
+        {activity ?? (
+          <Button
+            aria-label={pl ? 'Pokaż lub ukryj prawy panel' : 'Show or hide the right panel'}
+            aria-pressed={!railHidden}
+            className="jarvis-glass jarvis-glass-hover rounded-full"
+            onClick={() => setRailHidden(!railHidden)}
+            size="icon"
+            type="button"
+            variant="secondary"
+          >
+            <PanelRightIcon />
+          </Button>
+        )}
       </div>
     </div>
   )
@@ -302,8 +308,12 @@ function ResultHeader({
 }) {
   const title = state.result?.trim()
 
+  if (!title && (state.task.phase !== 'idle' || state.voice !== 'idle')) {
+    return null
+  }
+
   return (
-    <header className="shrink-0 px-4 py-4 md:px-5">
+    <header className="w-full max-w-6xl shrink-0 self-center px-4 py-1 md:px-5">
       {title ? (
         // The result is the headline. Its "done" state is already on the
         // status strip above — repeating it here would say the same thing
@@ -332,6 +342,7 @@ export function JarvisDashboard({
   children,
   className,
   connected,
+  hasTranscript = false,
   home = false,
   layout: layoutOverride,
   news = [],
@@ -353,9 +364,7 @@ export function JarvisDashboard({
   const showRail = layout === 'desktop' && !focus && !railCollapsed
   const [activityOpen, setActivityOpen] = useState(layout === 'desktop')
   const [view, setView] = useState<JarvisInsightsView>('activity')
-  // The orb stays compact while you read (the transcript needs the height; at a 1220x800 window the
-  // full-size orb and its controls left the messages ~80 px) and grows only while you talk (see
-  // `compact={compactCore && !voiceActive}` below). On a narrow layout it also grows while a task runs.
+  // The session strip reserves a fixed footprint even when the orb expands.
   const compactCore = layout !== 'mobile' || !BUSY_PHASES.has(state.task.phase)
   const activityPanelId = useId()
   const activityTitleId = useId()
@@ -382,22 +391,18 @@ export function JarvisDashboard({
     return () => $jarvisRailVisible.set(false)
   }, [railCards])
 
-  // On home the deck opens from the "more" menu, so its own trigger renders nothing and hands us the opener.
+  // Use the same tips launcher in both menus.
   const openTipsRef = useRef<() => void>(() => undefined)
 
   const tipsLauncher = (
     <JarvisTipsLauncher
       busy={busy}
       hasHistory={state.activity.length > 0}
-      trigger={
-        home
-          ? ({ onClick }) => {
-              openTipsRef.current = onClick
+      trigger={({ onClick }) => {
+        openTipsRef.current = onClick
 
-              return null
-            }
-          : undefined
-      }
+        return null
+      }}
     />
   )
 
@@ -409,58 +414,68 @@ export function JarvisDashboard({
     >
       {/* Theme-aware space backdrop shared by home and conversation. Decoration only. */}
       <span aria-hidden="true" className="jarvis-space" />
-      {/* Off home, the two quiet exits live in the corner instead of crowding
-          the orb: back to the dashboard, and the tips deck ("and now what?"). */}
-      {home ? null : (
-        <div className="absolute left-3 top-3 z-10 flex items-center gap-1">
-          <Button
-            className="text-(--ui-text-secondary)"
-            onClick={() => navigate(NEW_CHAT_ROUTE)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <ChevronLeft />
-            {locale === 'pl' ? 'Na pulpit' : 'To dashboard'}
-          </Button>
-          {tipsLauncher}
-        </div>
-      )}
-      {/* Balanced, centred header: the orb in the middle of the conversation
-          and its status beneath it. The orb stays compact while you read and
-          grows — smoothly, see core.css — while you talk with Jarvis. */}
-      <div className="flex shrink-0 flex-col items-center gap-3 px-4 pt-4 md:px-5">
+      <div className="flex shrink-0 flex-col items-center gap-1 px-3 pt-2 md:px-5">
+        <HomeTopBar
+          activity={
+            layout === 'desktop' ? undefined : (
+              <Button
+                aria-controls={activityPanelId}
+                aria-expanded={activityOpen}
+                aria-label={copy.showActivity}
+                className="relative min-h-11"
+                data-jarvis-activity-toggle
+                onClick={() => setRailHidden(!railCollapsed)}
+                ref={activityToggleRef}
+                size="icon"
+                title={copy.showActivity}
+                type="button"
+                variant="secondary"
+              >
+                <Activity />
+                {attention > 0 && (
+                  <Badge className="absolute -right-1 -top-1" size="xs" variant="warn">
+                    {attention}
+                  </Badge>
+                )}
+              </Button>
+            )
+          }
+          back={
+            home ? null : (
+              <Button
+                aria-label={locale === 'pl' ? 'Na pulpit' : 'To dashboard'}
+                className="text-(--ui-text-secondary)"
+                onClick={() => navigate(NEW_CHAT_ROUTE)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <ChevronLeft />
+                <span>{locale === 'pl' ? 'Na pulpit' : 'To dashboard'}</span>
+              </Button>
+            )
+          }
+          connected={connected}
+          openTips={() => openTipsRef.current()}
+          switcher={switcher}
+        />
+        <ReleaseUpdateBanner />
+        {tipsLauncher}
         {home ? null : (
-          <JarvisCore compact={compactCore && !voiceActive} live taskPhase={state.task.phase} voice={state.voice} />
-        )}
-        {home || !voiceActive ? null : <VoiceWave active />}
-        {home ? null : <ScreenLookingBadge />}
-        {
-          <>
-            <HomeTopBar connected={connected} openTips={() => openTipsRef.current()} switcher={switcher} />
-            <ReleaseUpdateBanner />
-            {home ? tipsLauncher : null}
-          </>
-        }
-        {/* Home carries no status pills: the orb and its ring already say what is happening, and the
-            icon-only pills above the voice dock read as stray buttons. */}
-        {home ? null : (
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <JarvisStatusStrip
-              className="justify-center"
-              compact
-              connected={connected}
-              copy={copy.status}
-              state={state}
-            />
+          <div className="jarvis-session flex w-full max-w-6xl items-center gap-2">
+            <JarvisCore compact={compactCore && !voiceActive} live taskPhase={state.task.phase} voice={state.voice} />
+            <div className="min-w-0 flex-1">
+              <JarvisStatusStrip connected={connected} copy={copy.status} state={state} />
+              {voiceActive ? <VoiceWave active /> : null}
+              <ScreenLookingBadge />
+            </div>
+            {voiceControls}
           </div>
         )}
       </div>
-      {/* In a conversation the controls sit under the orb; on home they sit at the bottom, out of the orb's way. */}
-      {voiceControls && !home ? (
-        <div className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-3 md:px-5">{voiceControls}</div>
-      ) : null}
-      {home ? null : <ResultHeader copy={copy} profileDisplayName={profileDisplayName} state={state} />}
+      {home || hasTranscript ? null : (
+        <ResultHeader copy={copy} profileDisplayName={profileDisplayName} state={state} />
+      )}
       <div className="jarvis-chat-frame min-h-0 flex-1 overflow-hidden" data-jarvis-chat-frame="">
         {children}
       </div>
@@ -613,28 +628,6 @@ export function JarvisDashboard({
             {insightsPanel}
           </div>
         ))}
-      {layout !== 'desktop' && (
-        <Button
-          aria-controls={activityPanelId}
-          aria-expanded={activityOpen}
-          aria-label={copy.showActivity}
-          className="absolute bottom-20 right-4 z-20 min-h-11"
-          data-jarvis-activity-toggle
-          onClick={() => setRailHidden(!railCollapsed)}
-          ref={activityToggleRef}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          <Activity />
-          {copy.showActivity}
-          {attention > 0 && (
-            <Badge size="xs" variant="warn">
-              {attention}
-            </Badge>
-          )}
-        </Button>
-      )}
       {layout !== 'desktop' &&
         activityOpen &&
         (workspaceView === 'memory' ? (

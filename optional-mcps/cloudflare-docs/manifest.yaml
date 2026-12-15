@@ -1,0 +1,18 @@
+# Added by AI Evolution Polska to the Czesiek distribution.
+manifest_version: 1
+name: cloudflare-docs
+description: Look up Cloudflare Workers, Pages, DNS and platform documentation without connecting an account.
+source: https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/
+transport:
+  type: http
+  url: https://docs.mcp.cloudflare.com/mcp
+auth:
+  type: none
+suggest:
+  keywords:
+    - cloudflare docs
+    - dokumentacja cloudflare
+  hosts:
+    - developers.cloudflare.com
+post_install: |
+  Documentation only. This connection cannot administer a Cloudflare account.
