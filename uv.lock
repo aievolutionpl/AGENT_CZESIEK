@@ -53,6 +53,7 @@ httpx = false
 httpx2 = false
 huggingface-hub = false
 jinja2 = false
+keyring = false
 lark-oapi = false
 markdown = false
 maturin = false

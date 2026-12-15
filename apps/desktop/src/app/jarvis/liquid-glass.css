@@ -75,7 +75,7 @@
 :root[data-czesiek-material='liquid']
   [data-jarvis-shell]
   :is(
-    .jarvis-nav-row,
+    .jarvis-well.jarvis-nav-row,
     .jarvis-new-conversation,
     .jarvis-icon-btn,
     .jarvis-ctl,
@@ -101,7 +101,7 @@
 :root[data-czesiek-material='liquid']
   [data-jarvis-shell]
   :is(
-    .jarvis-nav-row,
+    .jarvis-well.jarvis-nav-row,
     .jarvis-new-conversation,
     .jarvis-icon-btn,
     .jarvis-ctl,

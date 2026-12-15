@@ -47,6 +47,10 @@ def test_real_binaries_execute_leading_dash_program_payload(
     tmp_path, tool, args, stdin, needs_tty
 ):
     """A PATH marker proves these binaries do not reparse '-program' as an option."""
+    if tool == "sort":
+        # Ubuntu 26.04 ships uutils as sort and the GNU variant as gnusort.
+        # This case exercises the GNU implementation specifically.
+        tool = shutil.which("gnusort") or tool
     if shutil.which(tool) is None or (needs_tty and shutil.which("script") is None):
         pytest.skip(f"{tool} or script is not installed")
 

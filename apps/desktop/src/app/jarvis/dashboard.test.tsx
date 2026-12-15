@@ -8,6 +8,7 @@ import { I18nProvider } from '@/i18n'
 import { JarvisDashboard } from './dashboard'
 import type { JarvisNewsItem } from './news'
 import { initialJarvisUiState } from './projector'
+import { JarvisQuickAccessCard } from './quick-access'
 import { $railHidden, $workspacePanelView } from './rail-layout'
 import type { JarvisUiState } from './types'
 
@@ -107,6 +108,25 @@ describe('Agent CzesiekDashboard', () => {
     expect(screen.getByTestId('real-chat')).toBeTruthy()
   })
 
+  it('shows shortcuts only in the configurable quick access card', () => {
+    $railHidden.set(false)
+    renderDashboard(
+      <JarvisDashboard
+        connected={false}
+        layout="desktop"
+        rail={<JarvisQuickAccessCard connected={false} />}
+        state={fixtureState()}
+      >
+        <div>Conversation</div>
+      </JarvisDashboard>
+    )
+
+    const panel = within(screen.getByTestId('jarvis-rail'))
+
+    expect(panel.getByTestId('jarvis-rail-quick-access')).toBeTruthy()
+    expect(panel.getAllByRole('group', { name: /^Szybk/ })).toHaveLength(1)
+  })
+
   it('collapses and restores the right rail without losing the conversation', () => {
     renderDashboard(
       <JarvisDashboard connected rail={<div data-testid="rail-card">Card</div>} state={fixtureState()}>
@@ -181,6 +201,34 @@ describe('Agent CzesiekDashboard', () => {
 
     expect(screen.getByText('Ada, od czego zaczynamy?')).toBeTruthy()
     expect(screen.queryByText(/Chris/i)).toBeNull()
+  })
+
+  it('keeps the default profile private and retires the greeting once work begins', () => {
+    renderDashboard(
+      <JarvisDashboard connected profileDisplayName=" default " state={fixtureState()}>
+        <div />
+      </JarvisDashboard>
+    )
+
+    expect(screen.queryByText(/default/i)).toBeNull()
+    cleanup()
+    renderDashboard(
+      <JarvisDashboard connected profileDisplayName="Ada" state={fixtureState({ taskPhase: 'running' })}>
+        <div />
+      </JarvisDashboard>
+    )
+    expect(screen.queryByText(/od czego zaczynamy/i)).toBeNull()
+    expect(screen.getByText('W toku')).toBeTruthy()
+  })
+
+  it('leaves the answer in the transcript when it is already present there', () => {
+    renderDashboard(
+      <JarvisDashboard connected hasTranscript state={fixtureState({ result: 'Wynik', taskPhase: 'verified' })}>
+        <div>Wynik</div>
+      </JarvisDashboard>
+    )
+    expect(screen.getAllByText('Wynik')).toHaveLength(1)
+    expect(screen.getByText('Zakończono')).toBeTruthy()
   })
 
   it('only raises a connection chip when the connection is lost', () => {

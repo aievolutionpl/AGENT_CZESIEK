@@ -1,0 +1,18 @@
+# Added by AI Evolution Polska to the Czesiek distribution.
+manifest_version: 1
+name: exa-search
+description: Search the public web and retrieve sources using Exa's rate-limited access without an API key.
+source: https://exa.ai/docs/get-started/exa-mcp
+transport:
+  type: http
+  url: https://mcp.exa.ai/mcp
+auth:
+  type: none
+suggest:
+  keywords:
+    - exa search
+    - wyszukaj w exa
+  hosts:
+    - exa.ai
+post_install: |
+  Exa receives your search terms and requested URLs. Use public inputs only. Keyless requests are rate limited.

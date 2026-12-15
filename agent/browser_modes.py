@@ -82,7 +82,7 @@ def google_signed_in(profile_dir: str) -> Optional[bool]:
         try:
             marks = ",".join("?" for _ in _GOOGLE_AUTH_COOKIES)
             row = con.execute(
-                f"SELECT 1 FROM cookies WHERE name IN ({marks}) AND host_key LIKE '%google.com' LIMIT 1",
+                f"SELECT 1 FROM cookies WHERE name IN ({marks}) AND (host_key = 'google.com' OR host_key LIKE '%.google.com') LIMIT 1",
                 _GOOGLE_AUTH_COOKIES).fetchone()
             return row is not None
         except sqlite3.Error:
@@ -152,8 +152,8 @@ def set_mode(mode: str) -> dict[str, Any]:
     return status()
 
 
-def open_sign_in() -> dict[str, Any]:
-    """Open the agent's own visible browser at the Google sign-in page and switch to ``own`` mode."""
+def open_browser(*, sign_in: bool = False) -> dict[str, Any]:
+    """Open the dedicated browser without forcing a Google sign-in or copying any logins."""
     hb = _hb()
     port = hb.DEFAULT_BROWSER_CDP_PORT
     url = _own_cdp_url(port)
@@ -161,9 +161,15 @@ def open_sign_in() -> dict[str, Any]:
         launch = hb.launch_chrome_debug(port)
         if not launch.launched:
             raise RuntimeError(launch.hint or "no Chromium-family browser (Chrome, Edge, Brave) was found")
-    set_mode("own")
-    _open_tab(port, _SIGN_IN_URL)
-    return status()
+        if not hb.is_browser_debug_ready(url):
+            raise RuntimeError("Browser is still starting. Retry once the window has opened.")
+    if sign_in:
+        _open_tab(port, _SIGN_IN_URL)
+    return set_mode("own")
+
+
+def open_sign_in() -> dict[str, Any]:
+    return open_browser(sign_in=True)
 
 
 def _open_tab(port: int, url: str) -> None:
@@ -172,8 +178,8 @@ def _open_tab(port: int, url: str) -> None:
     try:
         req = urllib.request.Request(f"http://127.0.0.1:{port}/json/new?{quote(url, safe=':/')}", method="PUT")
         urllib.request.urlopen(req, timeout=3).close()
-    except OSError:
-        pass  # the window is open; the user can navigate by hand
+    except OSError as exc:
+        raise RuntimeError("Could not open the sign-in tab. Check the browser window and retry.") from exc
 
 
 def import_now() -> dict[str, Any]:
@@ -182,11 +188,10 @@ def import_now() -> dict[str, Any]:
     browser = _default_browser()
     if not browser:
         raise RuntimeError("no default Chromium-family browser was detected")
-    _update_browser_cfg(use_real_profile=True, cdp_url="")
     _, err = hb.snapshot_real_profile(browser)
     if err:
         raise RuntimeError(err)
-    return status()
+    return set_mode("copy")
 
 
 def clear_copy() -> dict[str, Any]:

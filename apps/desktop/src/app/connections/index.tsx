@@ -13,6 +13,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { CONNECTION_STATUS_KEY, type ConnectionState, getConnectionStatus } from '@/api/connections'
+import { getMcpCatalog } from '@/api/mcp'
 import integrationsArt from '@/assets/czesiek-integrations.webp'
 import { ModelBrandIcon } from '@/components/model-brand-icon'
 import { ChatGptLoginGuide } from '@/components/onboarding/chatgpt-login-guide'
@@ -36,7 +37,7 @@ import {
 } from '../jarvis/connections-catalog'
 import { readJarvisOnboardingState } from '../jarvis/onboarding-state'
 import { PageSearchShell } from '../page-search-shell'
-import { navigateToWorkspacePage, NEW_CHAT_ROUTE } from '../routes'
+import { navigateToWorkspacePage, NEW_CHAT_ROUTE, SKILLS_ROUTE } from '../routes'
 
 import { DriveMemoryPanel } from './drive-memory-panel'
 import { GoogleConnectDialog } from './google-connect-dialog'
@@ -49,7 +50,15 @@ const TABS = ['connections', 'keys', 'api'] as const
 type ConnectionsTab = (typeof TABS)[number]
 
 const CARD = 'jarvis-panel jarvis-rise rounded-3xl p-4'
-const KEY_LABELS: Record<string, string> = { openrouter: 'OpenRouter', openai: 'OpenAI', anthropic: 'Claude', gemini: 'Gemini Live', elevenlabs: 'ElevenLabs', tavily: 'Tavily' }
+
+const KEY_LABELS: Record<string, string> = {
+  openrouter: 'OpenRouter',
+  openai: 'OpenAI',
+  anthropic: 'Claude',
+  gemini: 'Gemini Live',
+  elevenlabs: 'ElevenLabs',
+  tavily: 'Tavily'
+}
 
 function ExternalAnchor({ href, label }: { href: string; label: string }) {
   return (
@@ -180,6 +189,8 @@ function ConnectionCard({ connection, state }: { connection: JarvisConnection; s
 
 function ConnectionsGrid({ query }: { query: string }) {
   const { scope, scopeKey } = useActiveCapabilityScope()
+  const navigate = useNavigate()
+  const [expanded, setExpanded] = useState(false)
   const { locale, t } = useI18n()
   const statusCopy = locale === 'pl' ? STATUS_COPY.pl : STATUS_COPY.en
   const copy = t.jarvisConnections
@@ -192,9 +203,35 @@ function ConnectionsGrid({ query }: { query: string }) {
   })
 
   const needle = query.trim().toLocaleLowerCase()
+  const pl = locale === 'pl'
+
+  const catalog = useQuery({
+    queryFn: () => getMcpCatalog(scope),
+    queryKey: ['jarvis-mcp-catalog', scopeKey],
+    staleTime: 15_000
+  })
+
+  const matches = (catalog.data?.entries ?? []).filter(entry =>
+    [entry.name, entry.description, ...(entry.suggest?.keywords ?? [])].some(text =>
+      text.toLocaleLowerCase().includes(needle)
+    )
+  )
+
+  const featured = [
+    'canva',
+    'figma',
+    'n8n',
+    'linear',
+    'dropbox',
+    'supabase',
+    'exa-search',
+    'openai-docs',
+    'cloudflare-docs'
+  ]
+
+  const shown = expanded || needle ? matches : matches.filter(entry => entry.installed || featured.includes(entry.name))
 
   const visible = JARVIS_CONNECTIONS.filter(connection => {
-
     const entry = copy.entries[connection.id]
 
     return !needle || `${entry.name} ${entry.description}`.toLocaleLowerCase().includes(needle)
@@ -223,11 +260,61 @@ function ConnectionsGrid({ query }: { query: string }) {
         <p role="status">
           {status.isError ? statusCopy.failed : status.isPending ? statusCopy.loading : statusCopy.ready}
         </p>
-        <Button disabled={status.isFetching} onClick={() => void status.refetch()} size="sm" variant="secondary">
+        <Button
+          disabled={status.isFetching || catalog.isFetching}
+          onClick={() => {
+            void status.refetch()
+            void catalog.refetch()
+          }}
+          size="sm"
+          variant="secondary"
+        >
           {statusCopy.refresh}
         </Button>
       </div>
-      {visible.length === 0 ? <p className="p-4 text-sm text-(--ui-text-secondary)">{statusCopy.empty}</p> : null}
+      {catalog.isError ? (
+        <p role="status">{pl ? 'Katalog MCP jest niedostępny.' : 'MCP catalog unavailable.'}</p>
+      ) : null}
+      {visible.length === 0 && matches.length === 0 ? (
+        <p className="p-4 text-sm text-(--ui-text-secondary)">
+          {catalog.isPending ? statusCopy.loading : statusCopy.empty}
+        </p>
+      ) : null}
+      {matches.length > 0 && (
+        <section className="grid gap-2">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-semibold">
+              {pl ? 'Katalog Hermes MCP' : 'Hermes MCP catalog'} ({matches.length})
+            </h2>
+            {!needle && (expanded || matches.length > shown.length) && (
+              <Button aria-expanded={expanded} onClick={() => setExpanded(!expanded)} size="sm" variant="ghost">
+                {expanded ? (pl ? 'Zwiń' : 'Show less') : pl ? 'Pokaż wszystkie' : 'Show all'}
+              </Button>
+            )}
+          </div>
+          <div className="grid gap-x-6 md:grid-cols-2">
+            {shown.map(entry => (
+              <button
+                className="flex min-h-11 items-center justify-between gap-2 border-b border-(--ui-stroke-tertiary) px-1 text-left text-sm hover:text-(--ui-accent)"
+                key={entry.name}
+                onClick={() =>
+                  navigateToWorkspacePage(
+                    navigate,
+                    `${SKILLS_ROUTE}?tab=mcp&connector=${encodeURIComponent(entry.name)}`
+                  )
+                }
+                title={entry.description}
+                type="button"
+              >
+                <span className="truncate font-medium">{entry.name}</span>
+                <span className="text-xs text-(--ui-text-secondary)">
+                  {entry.installed ? (pl ? 'Zarządzaj' : 'Manage') : pl ? 'Konfiguruj' : 'Set up'}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       {group(copy.chosenLabel, first)}
       {group(first.length > 0 ? copy.allLabel : '', rest)}
     </div>
@@ -249,7 +336,9 @@ function ApiKeysSection() {
         <summary className="cursor-pointer text-sm font-semibold text-(--ui-text-primary)">ChatGPT / Codex</summary>
         <div className="mt-3 grid gap-3">
           <ChatGptLoginGuide />
-          <Button onClick={() => navigate(JARVIS_KEY_ROUTES.model)} type="button" variant="secondary">{t.jarvisConnections.openSettings}</Button>
+          <Button onClick={() => navigate(JARVIS_KEY_ROUTES.model)} type="button" variant="secondary">
+            {t.jarvisConnections.openSettings}
+          </Button>
         </div>
       </details>
       {(['model', 'tool'] as const).map(kind => (
@@ -271,11 +360,15 @@ function ApiKeysSection() {
           <ul className="grid gap-2 lg:grid-cols-2">
             {JARVIS_API_KEYS.filter(key => key.kind === kind).map(key => (
               <li className={cn(CARD, 'flex flex-col gap-1 p-3')} data-api-key={key.id} key={key.id}>
-              <div className="flex items-center gap-2">
-                {key.id === 'tavily' ? <Search aria-hidden="true" className="size-5 text-(--ui-accent)" /> : <ModelBrandIcon hints={[key.id]} model={key.id} />}
-                <span className="text-sm font-semibold text-(--ui-text-primary)">{KEY_LABELS[key.id]}</span>
-              </div>
-              <code className="text-xs text-(--ui-text-tertiary)">{key.env}</code>
+                <div className="flex items-center gap-2">
+                  {key.id === 'tavily' ? (
+                    <Search aria-hidden="true" className="size-5 text-(--ui-accent)" />
+                  ) : (
+                    <ModelBrandIcon hints={[key.id]} model={key.id} />
+                  )}
+                  <span className="text-sm font-semibold text-(--ui-text-primary)">{KEY_LABELS[key.id]}</span>
+                </div>
+                <code className="text-xs text-(--ui-text-tertiary)">{key.env}</code>
                 <span className="text-sm text-(--ui-text-secondary)">{copy.purposes[key.id]}</span>
                 <ExternalAnchor href={key.url} label={copy.getKey} />
               </li>

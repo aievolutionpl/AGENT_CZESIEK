@@ -35,12 +35,13 @@ const ROW = 'jarvis-menu-item flex min-h-10 w-full items-center gap-2.5 rounded-
 
 export interface ModelSwitcherProps {
   connected: boolean
+  onRefreshModels?: () => Promise<void>
   onSelectModel?: (selection: { model: string; provider: string; sessionId?: null | string }) => Promise<boolean> | void
   providers?: readonly ModelOptionProvider[]
 }
 
 /** The two models that matter, always in reach: the task model (does the work) and the voice (talks to you). */
-export function ModelSwitcher({ connected, onSelectModel, providers }: ModelSwitcherProps) {
+export function ModelSwitcher({ connected, onRefreshModels, onSelectModel, providers }: ModelSwitcherProps) {
   const { locale } = useI18n()
   const copy = locale === 'pl' ? COPY.pl : COPY.en
   const model = useStore($currentModel)
@@ -51,7 +52,27 @@ export function ModelSwitcher({ connected, onSelectModel, providers }: ModelSwit
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [pending, setPending] = useState<null | string>(null)
   const [modelQuery, setModelQuery] = useState('')
-  const groups = hermesModelGroups(providers, { model, provider }, undefined, modelQuery)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshFailed, setRefreshFailed] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const groups = hermesModelGroups(providers, { model, provider }, showAll ? Infinity : undefined, modelQuery)
+
+  const refresh = async () => {
+    if (!onRefreshModels || refreshing) {
+      return
+    }
+
+    setRefreshing(true)
+    setRefreshFailed(false)
+
+    try {
+      await onRefreshModels()
+    } catch {
+      setRefreshFailed(true)
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const pickHermes = async (next: string, slug: string) => {
     if (!onSelectModel || pending) {
@@ -104,6 +125,40 @@ export function ModelSwitcher({ connected, onSelectModel, providers }: ModelSwit
             placeholder={locale === 'pl' ? 'Szukaj modelu…' : 'Search models…'}
             value={modelQuery}
           />
+          <div className="flex items-center justify-between gap-2 px-2 py-1 text-xs font-medium text-(--ui-accent)">
+            <button
+              aria-pressed={showAll}
+              disabled={!!modelQuery.trim()}
+              onClick={() => setShowAll(value => !value)}
+              type="button"
+            >
+              {showAll
+                ? locale === 'pl'
+                  ? 'Polecane'
+                  : 'Featured'
+                : locale === 'pl'
+                  ? 'Wszystkie modele'
+                  : 'All models'}
+            </button>
+            {onRefreshModels && (
+              <button
+                className="inline-flex items-center gap-1"
+                disabled={refreshing || !connected}
+                onClick={() => void refresh()}
+                type="button"
+              >
+                {refreshing ? <Loader2 className="size-3 motion-safe:animate-spin" /> : null}
+                {locale === 'pl' ? 'Odśwież listę' : 'Refresh list'}
+              </button>
+            )}
+          </div>
+          {refreshFailed && (
+            <p className="px-2 text-xs text-destructive" role="alert">
+              {locale === 'pl'
+                ? 'Nie udało się pobrać modeli. Spróbuj ponownie.'
+                : 'Could not fetch models. Try again.'}
+            </p>
+          )}
           {groups.length === 0 ? (
             <p className="px-2 py-3 text-sm text-(--ui-text-secondary)">
               {locale === 'pl'

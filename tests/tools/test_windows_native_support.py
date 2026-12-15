@@ -566,7 +566,7 @@ class TestKanbanWaitpidWindowsGuard:
 
         assert dispatcher.reap_worker_zombies() == [456]
         assert workers == {123: running}
-        record.assert_called_once_with(456, 7 << 8)
+        record.assert_called_once_with(456, 7, is_exit_code=True)
         windows_os.waitpid.assert_not_called()
 
 
@@ -930,9 +930,10 @@ class TestWindowlessGatewayRestartSpec:
     hidden-console respawn spec (normalized interpreter + stable cwd + env
     overlay)."""
 
-    def test_noop_on_non_windows(self):
+    def test_noop_on_non_windows(self, monkeypatch):
         import hermes_cli.gateway_windows as gw
 
+        monkeypatch.setattr(gw.sys, "platform", "linux")
         argv = ["/path/venv/bin/python", "-m", "hermes_cli.main", "gateway", "run"]
         new_argv, cwd, env = gw.windowless_gateway_restart_spec(list(argv))
         assert new_argv == argv

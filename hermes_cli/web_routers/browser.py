@@ -42,6 +42,12 @@ async def browser_mode(body: ModeBody):
     return await _run(body.profile, lambda: browser_modes.set_mode(body.mode))
 
 
+@router.post("/api/browser/open")
+async def browser_open(body: ProfileBody):
+    from agent import browser_modes
+    return await _run(body.profile, browser_modes.open_browser)
+
+
 @router.post("/api/browser/open-signin")
 async def browser_open_signin(body: ProfileBody):
     from agent import browser_modes

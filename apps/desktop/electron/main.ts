@@ -9377,10 +9377,14 @@ function rewriteAllStoredSecrets(shouldRewrite: (secret: any) => boolean, reenco
   const io = _nativeTokenStoreIo()
 
   let store
+
   try {
     store = JSON.parse(io.readStoreText())
   } catch (error) {
-    if (error?.code === 'ENOENT') return touched
+    if (error?.code === 'ENOENT') {
+      return touched
+    }
+
     throw error
   }
 
@@ -9402,8 +9406,13 @@ function rewriteAllStoredSecrets(shouldRewrite: (secret: any) => boolean, reenco
  */
 function migrateLegacyPlainSecretsOnce() {
   const policy = secretStoragePolicy()
-  if (!policy.on || policy.migrated) return
+
+  if (!policy.on || policy.migrated) {
+    return
+  }
+
   const needsEncryption = (secret: any) => secret?.encoding === 'plain' && Boolean(secret.value)
+
   try {
     rewriteAllStoredSecrets(needsEncryption, secret =>
       needsEncryption(secret) ? encryptDesktopSecretStrict(String(secret.value), safeStorage) : secret

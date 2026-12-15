@@ -64,7 +64,7 @@ function reducedMotionPreference() {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 }
 
-function useReducedMotion() {
+export function useReducedMotion() {
   const [reduced, setReduced] = useState(reducedMotionPreference)
 
   useEffect(() => {

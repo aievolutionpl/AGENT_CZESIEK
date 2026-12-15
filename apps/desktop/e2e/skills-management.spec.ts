@@ -7,7 +7,6 @@ test.describe('skills management', () => {
 
     try {
       await waitForAppReady(fixture)
-      await fixture.page.getByRole('button', { name: 'More features' }).click()
       await fixture.page.locator('[data-jarvis-nav-view="tools"]').click()
 
       await expect(fixture.page.getByRole('textbox', { name: /search skills/i })).toBeVisible()

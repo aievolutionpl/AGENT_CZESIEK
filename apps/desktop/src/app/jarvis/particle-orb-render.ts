@@ -5,6 +5,7 @@ export interface OrbRenderState {
   count: number
   electrons: readonly { from: number; to: number; progress: number }[]
   level: number
+  phase: number
   links: readonly number[]
   motion: Readonly<OrbMotionTargets>
   outline: Readonly<Float32Array>
@@ -44,73 +45,106 @@ function bodyPath(cx: number, cy: number, radius: number, radii: Readonly<Float3
   return path
 }
 
+/**
+ * Layers of light inside the same moving silhouette as the particles. Work
+ * in sphere units so the folds stay legible in the desktop orb and the hero.
+ * Phase is integrated by the simulation, so changing speed never skips ahead.
+ */
+function drawCurrents(
+  ctx: CanvasRenderingContext2D,
+  palette: PlasmaPalette,
+  phase: number,
+  level: number,
+  light: boolean
+): void {
+  const { front, back, rim } = palette
+  const sweep = Math.sin(phase * 0.89)
+  const lift = Math.cos(phase * 1.3)
+  const bend = 0.74 + level * 0.42
+
+  ctx.rotate(-0.26 + sweep * 0.16)
+
+  for (let layer = 0; layer < 3; layer += 1) {
+    const high = layer === 1
+    const y = (layer - 1) * 0.25 + 0.11 * Math.sin(phase + layer * 2)
+    const bow = bend * (high ? -1 : 1) * (0.94 + lift * 0.32)
+    const ink = high ? front : back
+    const edge = high ? back : rim
+    const offset = sweep * 0.35 * (high ? -1 : 1)
+    const fold = new Path2D()
+    fold.moveTo(-1.28, y - bow * 0.25)
+    fold.bezierCurveTo(-0.48 + offset, y + bow * 1.5, 0.45 + offset, y - bow * 1.55, 1.28, y + bow * 0.4)
+    fold.bezierCurveTo(0.46, y - bow * 0.42, -0.38, y + bow * 1.85, -1.28, y - bow * 0.25)
+
+    const silk = ctx.createLinearGradient(-0.93, y + 0.32, 0.87, y - 0.25)
+    silk.addColorStop(0, `rgba(${edge}, 0.08)`)
+    silk.addColorStop(0.28, `rgba(${ink}, 0.78)`)
+    silk.addColorStop(0.5 + offset * 0.22, `rgba(255,255,255,${0.76 + level * 0.2})`)
+    silk.addColorStop(0.76, `rgba(${edge}, 0.84)`)
+    silk.addColorStop(1, `rgba(${ink}, 0.12)`)
+    ctx.fillStyle = silk
+    ctx.fill(fold)
+    ctx.strokeStyle = `rgba(255,255,255,${light ? 0.6 : 0.4})`
+    ctx.lineWidth = 0.009
+    ctx.stroke(fold)
+  }
+}
+
 function drawBody(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   radius: number,
-  radii: Readonly<Float32Array>,
+  state: OrbRenderState,
   palette: PlasmaPalette,
   light: boolean,
-  level: number,
   time: number
 ): void {
-  const path = bodyPath(cx, cy, radius, radii)
-  const fill = ctx.createRadialGradient(cx - radius * 0.2, cy - radius * 0.25, radius * 0.05, cx, cy, radius * 1.12)
-
-  if (light) {
-    fill.addColorStop(0, 'rgba(255, 255, 255, 0.5)')
-    fill.addColorStop(0.48, `rgba(${palette.highlight}, ${0.07 + level * 0.06})`)
-    fill.addColorStop(0.8, `rgba(${palette.front}, ${0.2 + level * 0.08})`)
-    fill.addColorStop(1, `rgba(${palette.rim}, 0.34)`)
-  } else {
-    fill.addColorStop(0, `rgba(${palette.core}, ${0.16 + level * 0.1})`)
-    fill.addColorStop(0.3, `rgba(${palette.highlight}, 0.09)`)
-    fill.addColorStop(0.62, `rgba(${palette.front}, 0.06)`)
-    fill.addColorStop(0.85, `rgba(${palette.back}, ${0.14 + level * 0.08})`)
-    fill.addColorStop(1, `rgba(${palette.rim}, 0.32)`)
-  }
-
-  ctx.fillStyle = fill
-  ctx.fill(path)
-
-  const sheen = ctx.createConicGradient(time * 0.35, cx, cy)
-  sheen.addColorStop(0, `rgba(${palette.front}, 0)`)
-  sheen.addColorStop(0.18, `rgba(${palette.highlight}, ${light ? 0.12 : 0.1})`)
-  sheen.addColorStop(0.36, `rgba(${palette.back}, 0)`)
-  sheen.addColorStop(0.62, `rgba(${palette.back}, ${light ? 0.1 : 0.08})`)
-  sheen.addColorStop(0.8, `rgba(${palette.rim}, 0)`)
-  sheen.addColorStop(1, `rgba(${palette.front}, 0)`)
-  ctx.fillStyle = sheen
-  ctx.fill(path)
-
-  // A soft outer pass gives the rim width without making its hard edge louder.
-  ctx.save()
-  ctx.shadowColor = `rgba(${palette.rim}, ${light ? 0.3 : 0.65})`
-  ctx.shadowBlur = radius * (0.2 + level * 0.1)
-  ctx.strokeStyle = `rgba(${palette.rim}, ${light ? 0.16 : 0.2})`
-  ctx.lineWidth = Math.max(2, radius * 0.035)
-  ctx.stroke(path)
-  ctx.restore()
-
-  ctx.save()
-  ctx.shadowColor = `rgba(${palette.rim}, ${light ? 0.45 : 0.85})`
-  ctx.shadowBlur = radius * (0.12 + level * 0.1)
-  ctx.strokeStyle = `rgba(${palette.rim}, ${(light ? 0.55 : 0.6) + level * 0.25})`
-  ctx.lineWidth = Math.max(1, radius / 110)
-  ctx.stroke(path)
-  ctx.restore()
-
-  ctx.save()
+  const { level, outline, phase } = state
+  const path = bodyPath(cx, cy, radius, outline)
   ctx.clip(path)
-  const hx = cx - radius * 0.34
-  const hy = cy - radius * 0.42
-  const highlight = ctx.createRadialGradient(hx, hy, 0, hx, hy, radius * 0.55)
-  highlight.addColorStop(0, `rgba(255, 255, 255, ${light ? 0.55 : 0.22})`)
-  highlight.addColorStop(1, 'rgba(255, 255, 255, 0)')
-  ctx.fillStyle = highlight
-  ctx.fillRect(hx - radius * 0.55, hy - radius * 0.55, radius * 1.1, radius * 1.1)
+  ctx.translate(cx, cy)
+  const size = Math.max(1, Math.max(...outline) * 1.04)
+  ctx.scale(size, size)
+
+  const fill = ctx.createRadialGradient(-0.22, -0.34, 0.02, 0, 0, 1.04)
+  fill.addColorStop(0, `rgba(255,255,255,${light ? 0.9 : 0.42})`)
+  fill.addColorStop(0.46, `rgba(${palette.front}, ${light ? 0.33 : 0.15})`)
+  fill.addColorStop(0.82, `rgba(${palette.back}, ${light ? 0.74 : 0.42})`)
+  fill.addColorStop(0.94, `rgba(${palette.core}, 0.58)`)
+  fill.addColorStop(1, `rgba(${palette.rim}, 0.88)`)
+  ctx.fillStyle = fill
+  ctx.fillRect(-1.2, -1.2, 2.4, 2.4)
+
+  const sheen = ctx.createConicGradient(phase * 0.54 - 0.8, 0, 0)
+  sheen.addColorStop(0, `rgba(${palette.front}, 0.7)`)
+  sheen.addColorStop(0.21, `rgba(${palette.back}, 0.36)`)
+  sheen.addColorStop(0.4, 'rgba(255,255,255,0.35)')
+  sheen.addColorStop(0.62, `rgba(${palette.front}, 0.55)`)
+  sheen.addColorStop(0.88, `rgba(${palette.back}, 0)`)
+  sheen.addColorStop(1, `rgba(${palette.front}, 0.7)`)
+  ctx.fillStyle = sheen
+  ctx.fillRect(-1.2, -1.2, 2.4, 2.4)
+
+  ctx.save()
+  drawCurrents(ctx, palette, phase, level, light)
   ctx.restore()
+
+  // Edge reflections follow the glass, independently of the voice.
+  const glass = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+  glass.addColorStop(0, `rgba(255,255,255,${0.5 + level * 0.38})`)
+  glass.addColorStop(0.44, 'rgba(255,255,255,0)')
+  glass.addColorStop(0.84, `rgba(${palette.front},0.14)`)
+  glass.addColorStop(0.957, 'rgba(255,255,255,0.64)')
+  glass.addColorStop(1, `rgba(${palette.rim},0.48)`)
+  ctx.fillStyle = glass
+  ctx.fillRect(-1.2, -1.2, 2.4, 2.4)
+  const hx = -0.37 + 0.08 * Math.sin(time * 0.42)
+  const spot = ctx.createRadialGradient(hx, -0.64, 0, hx, -0.64, 0.54)
+  spot.addColorStop(0, 'rgba(255,255,255,0.82)')
+  spot.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = spot
+  ctx.fillRect(-1, -1, 2, 2)
 }
 
 function drawLinks(
@@ -156,7 +190,7 @@ function drawLinks(
       continue
     }
 
-    const alpha = ((bucket + 1) / ALPHA_BUCKETS) * motion.links * (0.3 + level * 0.25) * (light ? 2.1 : 1)
+    const alpha = ((bucket + 1) / ALPHA_BUCKETS) * motion.links * (0.3 + level * 0.25) * (light ? 1.05 : 0.82)
     ctx.strokeStyle = `rgba(${near ? palette.front : palette.back}, ${alpha.toFixed(3)})`
     ctx.beginPath()
 
@@ -200,10 +234,10 @@ function drawParticles(
   radius: number
 ): void {
   const { count, level, motion, projected: out } = state
-  const dot = Math.max(0.7, radius / 142) * (1 + level * 0.3)
+  const dot = Math.max(0.42, radius / 170) * (1 + level * 0.3)
 
   const alpha = near
-    ? Math.min(1, (motion.brightness + level * 0.15) * (light ? 1.5 : 1))
+    ? Math.min(1, (motion.brightness + level * 0.15) * (light ? 0.72 : 0.9))
     : motion.brightness * (light ? 0.9 : 0.55)
 
   if (near) {
@@ -229,7 +263,7 @@ function drawParticles(
     ctx.restore()
   }
 
-  ctx.fillStyle = `rgba(${near ? palette.core : palette.back}, ${alpha.toFixed(3)})`
+  ctx.fillStyle = `rgba(${near ? '255, 255, 255' : palette.back}, ${alpha.toFixed(3)})`
   ctx.beginPath()
 
   for (let index = 0; index < count; index += 1) {
@@ -320,7 +354,7 @@ export function drawOrb(
   drawParticles(ctx, cx, cy, state, palette, light, false, radius)
   ctx.save()
   ctx.globalCompositeOperation = 'source-over'
-  drawBody(ctx, cx, cy, radius, state.outline, palette, light, state.level, time)
+  drawBody(ctx, cx, cy, radius, state, palette, light, time)
   ctx.restore()
   drawLinks(ctx, state, palette, light, true)
   drawParticles(ctx, cx, cy, state, palette, light, true, radius)

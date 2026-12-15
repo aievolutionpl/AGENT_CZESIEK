@@ -1,6 +1,6 @@
 import { type AppendMessage, AssistantRuntimeProvider, type ThreadMessage } from '@assistant-ui/react'
 import { useStore } from '@nanostores/react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReadableAtom } from 'nanostores'
 import type * as React from 'react'
 import { memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -413,17 +413,21 @@ export const ChatView = memo(function ChatView(props: ChatViewProps) {
 function JarvisDashboardFrame({
   activeGatewayProfile,
   children,
+  hasTranscript,
   home,
   mainVoiceConversation,
   modelProviders,
+  onRefreshModels,
   onCancel,
   onSelectModel,
   requestGateway
 }: {
   activeGatewayProfile: string
   children: React.ReactNode
+  hasTranscript: boolean
   home: boolean
   modelProviders?: ModelOptionsResponse['providers']
+  onRefreshModels: () => Promise<void>
   onSelectModel?: ChatViewProps['onSelectModel']
   requestGateway?: ChatViewProps['requestModelOptionsForOwner']
   mainVoiceConversation: ChatBarVoiceConversationState | null
@@ -448,7 +452,7 @@ function JarvisDashboardFrame({
   const dashboardState = useMemo(
     () => ({
       ...jarvisState,
-      voice: listening ? ('listening' as const) : jarvisState.voice
+      voice: listening && jarvisState.voice === 'idle' ? ('listening' as const) : jarvisState.voice
     }),
     [jarvisState, listening]
   )
@@ -470,6 +474,7 @@ function JarvisDashboardFrame({
   return (
     <JarvisDashboard
       connected={connected}
+      hasTranscript={hasTranscript}
       home={home}
       news={news}
       onOpenUpdate={openUpdateOverlayFor}
@@ -503,7 +508,14 @@ function JarvisDashboardFrame({
       }
       railActions={<RailCustomizeMenu />}
       state={dashboardState}
-      switcher={<ModelSwitcher connected={connected} onSelectModel={onSelectModel} providers={modelProviders} />}
+      switcher={
+        <ModelSwitcher
+          connected={connected}
+          onRefreshModels={onRefreshModels}
+          onSelectModel={onSelectModel}
+          providers={modelProviders}
+        />
+      }
       voiceControls={
         <div className="grid justify-items-center gap-2">
           <VoiceControls
@@ -844,21 +856,37 @@ const ChatViewContent = memo(function ChatViewContent({
   const showChatBar = !loadingSession && !resumeExhausted && !isWatchWindow()
   const threadKey = selectedSessionId || activeSessionId || (isRoutedSessionView ? location.pathname : 'new')
 
+  const queryClient = useQueryClient()
+  const modelProfile = modelOptionsProfile || activeGatewayProfile
+  const modelKey = modelOptionsQueryKey(modelProfile, activeSessionId, modelOptionsOwnerConnectionId)
+
+  const loadModels = (refresh: boolean) =>
+    requestModelOptions({
+      gateway: gateway || undefined,
+      profile: modelProfile,
+      refresh,
+      request: requestModelOptionsForOwner,
+      sessionId: activeSessionId
+    })
+
   const modelOptionsQuery = useQuery<ModelOptionsResponse>({
-    queryKey: modelOptionsQueryKey(
-      modelOptionsProfile || activeGatewayProfile,
-      activeSessionId,
-      modelOptionsOwnerConnectionId
-    ),
-    queryFn: () =>
-      requestModelOptions({
-        gateway: gateway || undefined,
-        profile: modelOptionsProfile || activeGatewayProfile,
-        request: requestModelOptionsForOwner,
-        sessionId: activeSessionId
-      }),
+    queryKey: modelKey,
+    queryFn: () => loadModels(false),
     enabled: gatewayOpen
   })
+
+  // Keep the refresh with the same connection, profile and session that opened the menu.
+  const refreshModels = async () => {
+    if (!gatewayOpen) {
+      return
+    }
+
+    await queryClient.fetchQuery({
+      queryKey: modelKey,
+      queryFn: () => loadModels(true),
+      staleTime: 0
+    })
+  }
 
   const quickModels = useMemo(
     () => quickModelOptions(modelOptionsQuery.data, currentProvider, currentModel),
@@ -1070,10 +1098,12 @@ const ChatViewContent = memo(function ChatViewContent({
   return dashboard ? (
     <JarvisDashboardFrame
       activeGatewayProfile={activeGatewayProfile}
+      hasTranscript={!messagesEmpty && !routeSessionMismatch}
       home={dashboardHome}
       mainVoiceConversation={mainVoiceConversation}
       modelProviders={modelOptionsQuery.data?.providers}
       onCancel={onCancel}
+      onRefreshModels={refreshModels}
       onSelectModel={onSelectModel}
       requestGateway={requestModelOptionsForOwner}
     >

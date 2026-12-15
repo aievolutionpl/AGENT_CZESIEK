@@ -4,9 +4,8 @@
  * visible composer, then verifies the result belongs to that session rather
  * than merely checking that the shell booted.
  */
-import { expect, test } from './test'
-
 import { setupMockBackend, waitForAppReady } from './fixtures'
+import { expect, test } from './test'
 
 test('a submitted turn remains attached to its originating session', async () => {
   const fixture = await setupMockBackend()
@@ -19,7 +18,11 @@ test('a submitted turn remains attached to its originating session', async () =>
     await composer.type('owner-boundary smoke test')
     await fixture.page.keyboard.press('Enter')
 
-    await expect(fixture.page.getByText('owner-boundary smoke test')).toBeVisible({ timeout: 15_000 })
+    // The sidebar title also contains the prompt. Only the active transcript
+    // can prove that the user message and its reply arrived together.
+    const transcript = fixture.page.locator('[data-chat-transcript-frame]')
+    await expect(transcript.getByText('owner-boundary smoke test', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(transcript.getByText(/Hello from the mock inference server/)).toBeVisible({ timeout: 60_000 })
   } finally {
     await fixture.cleanup()
   }

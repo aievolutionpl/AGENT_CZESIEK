@@ -32,7 +32,7 @@ def test_login_check_sees_auth_cookie_names_but_never_returns_values(tmp_path):
 
 def test_login_check_is_false_for_tracking_only_cookies_and_none_without_db(tmp_path):
     prof = tmp_path / "Default"
-    _cookie_db(prof / "Cookies", [(".google.com", "NID", "x"), (".evil.com", "SID", "x")])
+    _cookie_db(prof / "Cookies", [(".google.com", "NID", "x"), (".notgoogle.com", "SID", "x")])
 
     assert bm.google_signed_in(str(prof)) is False
     assert bm.google_signed_in(str(tmp_path / "missing")) is None
@@ -72,6 +72,22 @@ def test_sign_in_switches_to_own_mode_and_reports_a_missing_browser(home, monkey
         bm.open_sign_in()
 
     monkeypatch.setattr(hb, "launch_chrome_debug", lambda port: hb.ChromeDebugLaunch(launched=True))
-    monkeypatch.setattr(bm, "_open_tab", lambda *a: None)
-
+    with pytest.raises(RuntimeError, match="still starting"):
+        bm.open_sign_in()
+    assert bm.current_mode() == "managed"
+    monkeypatch.setattr(hb, "is_browser_debug_ready", lambda *a, **k: True)
+    opened = []
+    monkeypatch.setattr(bm, "_open_tab", lambda port, url: opened.append(url))
+    assert bm.open_browser()["mode"] == "own"
+    assert opened == []
     assert bm.open_sign_in()["mode"] == "own"
+    assert opened == ["https://accounts.google.com/"]
+
+
+def test_failed_import_keeps_the_current_mode(home, monkeypatch):
+    from hermes_cli import browser_connect as hb
+    monkeypatch.setattr(bm, "_default_browser", lambda: "chrome")
+    monkeypatch.setattr(hb, "snapshot_real_profile", lambda browser: (None, "failed"))
+    with pytest.raises(RuntimeError, match="failed"):
+        bm.import_now()
+    assert bm.current_mode() == "managed"

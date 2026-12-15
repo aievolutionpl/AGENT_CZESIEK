@@ -375,7 +375,7 @@ class CopilotACPClient:
             session_id = str(session.get("sessionId") or "").strip()
             if not session_id:
                 raise RuntimeError("Copilot ACP did not return a sessionId.")
-            if requested_model and requested_model != "copilot-acp":
+            if requested_model and requested_model not in {"copilot-acp", "hermes-acp"}:
                 try:
                     if (selection := _model_selection_request(session, requested_model)) is not None:
                         _request(*selection)

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({ start: vi.fn() }))
 vi.mock('@/hermes', () => ({
   createRealtimeVoiceSession: vi.fn(),
   getApiRequestConnection: () => null,
+  setApiRequestProfile: vi.fn(),
   getStatus: async () => ({}),
   getEnvVars: async () => ({ GEMINI_API_KEY: { is_set: true, value: 'secret-must-not-render' } }),
   getToolsets: async () => [{ enabled: true, configured: true, label: 'Przeglądarka' }]

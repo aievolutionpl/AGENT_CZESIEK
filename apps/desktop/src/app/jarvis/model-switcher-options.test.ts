@@ -21,6 +21,11 @@ describe('hermesModelGroups', () => {
 
     const groups = hermesModelGroups(providers, { model: '', provider: '' })
     expect(groups[0].models).toEqual([recommended, 'ordinary'])
+    expect(hermesModelGroups(providers, { model: '', provider: '' }, Infinity)[0].models).toEqual([
+      recommended,
+      'ordinary',
+      'hidden-search-result'
+    ])
     expect(hermesModelGroups(providers, { model: '', provider: '' }, 1, 'hidden')[0].models).toEqual([
       'hidden-search-result'
     ])
