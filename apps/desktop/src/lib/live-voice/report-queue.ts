@@ -11,7 +11,10 @@ interface VoiceReport {
 export class VoiceReportQueue {
   private reports: VoiceReport[] = []
 
-  constructor(private readonly failed: (text: string) => void) {}
+  constructor(
+    private readonly failed: (text: string) => void,
+    private readonly offer?: (text: string) => boolean
+  ) {}
 
   push(text: string, onSpoken?: () => void, progress = false) {
     if (!progress) {
@@ -20,6 +23,10 @@ export class VoiceReportQueue {
 
     if (!this.reports.some(report => report.text === text)) {
       this.reports.push({ attempts: 0, offeredAt: null, sentAt: null, text, onSpoken, progress })
+
+      if (this.reports.length === 1 && this.offer) {
+        this.drain(this.offer, Date.now())
+      }
     }
   }
 

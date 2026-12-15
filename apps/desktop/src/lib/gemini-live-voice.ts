@@ -30,6 +30,8 @@ import {
 const INPUT_RATE = 16_000
 const OUTPUT_RATE = 24_000
 const MAX_RECONNECTS = 3
+// 16 kHz mono PCM16, base64 + JSON. Bound unsent speech to roughly 300 ms.
+const MAX_MIC_BACKLOG_BYTES = 14 * 1024
 
 type GeminiServerMessage = Record<string, unknown>
 
@@ -71,6 +73,7 @@ export function createGeminiLiveHandler(sink: GeminiLiveSink, player: GeminiAudi
   // A call is answered once; a cancelled call is never answered.
   const answered = new Set<string>()
   const cancelled = new Set<string>()
+  let connection = 0
   let speaking = false
   let userText = ''
   let modelText = ''
@@ -99,12 +102,16 @@ export function createGeminiLiveHandler(sink: GeminiLiveSink, player: GeminiAudi
       return
     }
 
+    const owner = connection
     answered.add(id)
-    setStatus('thinking')
+
+    if (!speaking && !userSpeaking) {
+      setStatus('thinking')
+    }
 
     const output = await runVoiceTool(name, call.args ?? {}, events)
 
-    if (cancelled.has(id)) {
+    if (owner !== connection || cancelled.has(id)) {
       return
     }
 
@@ -218,12 +225,27 @@ export function createGeminiLiveHandler(sink: GeminiLiveSink, player: GeminiAudi
   }
 
   const handle = async (message: GeminiServerMessage) => {
+    let work: Promise<void> | void = undefined
+
     for (const [key, value] of Object.entries(message)) {
-      await table[key]?.(value)
+      if (Object.hasOwn(table, key)) {
+        // Only toolCall is asynchronous. Dispatch all control events synchronously.
+        work = table[key](value) ?? work
+      }
     }
+
+    await work
   }
 
   return Object.assign(handle, {
+    disconnect: () => {
+      connection++
+      userText = ''
+      modelText = ''
+      speaking = false
+      userSpeaking = false
+      reportAwaitingAudio = null
+    },
     notify: (report: string) => {
       const now = Date.now()
 
@@ -389,7 +411,9 @@ export async function startGeminiLiveVoice(
   const player = createPlayer(outputContext, voiceAnalyser)
 
   // ScriptProcessor: deprecated but simple, and what the wake-word feed uses.
-  const processor = captureContext.createScriptProcessor(2048, 1, 1)
+  // Nearest legal power of two to a 20 ms voice frame at the device's native rate.
+  const frameSize = 2 ** Math.max(8, Math.min(14, Math.round(Math.log2(captureContext.sampleRate / 50))))
+  const processor = captureContext.createScriptProcessor(frameSize, 1, 1)
   const silence = captureContext.createGain()
   silence.gain.value = 0
   micSource.connect(processor)
@@ -430,6 +454,7 @@ export async function startGeminiLiveVoice(
     cancelAnimationFrame(frame)
     handlers.onLevel?.(0)
     processor.onaudioprocess = null
+    handle.disconnect()
     mic.getTracks().forEach(track => track.stop())
     player.flush()
     socket?.close()
@@ -455,7 +480,7 @@ export async function startGeminiLiveVoice(
   })
 
   processor.onaudioprocess = event => {
-    if (stopped || muted || !ready) {
+    if (stopped || muted || !ready || !socket || socket.bufferedAmount >= MAX_MIC_BACKLOG_BYTES) {
       return
     }
 
@@ -497,16 +522,21 @@ export async function startGeminiLiveVoice(
       }
 
       ws.onmessage = event => {
-        // Serialize frame decoding so binary Blob.text() resolutions never reorder PCM chunks.
-        const rawPromise = typeof event.data === 'string' ? Promise.resolve(event.data) : (event.data as Blob).text()
+        // Decode in wire order, but never put a tool's completion on the audio
+        // queue. Interruptions and toolCallCancellation must overtake slow work.
         messageChain = messageChain.then(async () => {
           if (stopped || socket !== ws) {
             return
           }
 
           try {
-            const raw = await rawPromise
-            await handle(JSON.parse(raw) as GeminiServerMessage)
+            const raw = typeof event.data === 'string' ? event.data : await (event.data as Blob).text()
+
+            if (!stopped && socket === ws) {
+              void handle(JSON.parse(raw) as GeminiServerMessage).catch(() => {
+                // Ignore malformed provider payloads without breaking the next frame.
+              })
+            }
           } catch {
             // A malformed frame is not worth ending the conversation over.
           }
@@ -536,6 +566,9 @@ export async function startGeminiLiveVoice(
 
         if (resumable && reconnects < MAX_RECONNECTS) {
           reconnects += 1
+          ready = false
+          socket = null
+          handle.disconnect()
           player.flush()
           setStatus('connecting')
           void createSession()

@@ -300,6 +300,17 @@ Podczas rozmowy pulpit zostawia orba, małą falę dźwięku (z realnego poziomu
 
 **Dwa tryby głosu.** *Głos klasyczny* łączy rozpoznawanie mowy, odpowiedź modelu i syntezę. *Głos Live* korzysta z obsługiwanego połączenia głosowego dostawcy (np. Gemini Live lub OpenAI Realtime). Domyślne głosy są męskie, a w ustawieniach głosu każdy możesz odsłuchać przed wyborem.
 
+**Krótkie polecenia w rozmowie Live**
+
+| Co powiesz | Co zrobi Czesiek |
+| --- | --- |
+| „Cześku, jak idzie?” lub „Co teraz robisz?” | Poda bieżącą aktywność z czatu. Jeśli nie ma jej w czacie, sprawdzi tablicę pracy. |
+| „Status zadań” | Pobierze aktualny stan tablicy i uwzględni pracę w czacie. |
+| „Cześku, stop!” | Przy domyślnych ustawieniach zakończy rozmowę po rozpoznaniu całej frazy użytkownika. Praca Hermesa trwa dalej. |
+| „Zatrzymaj zadanie” | Poprosi o zatrzymanie aktywnych współpracowników tej rozmowy albo bieżącego zadania, jeśli pracuje sam Hermes. Sprawdź potwierdzenie w czacie. |
+
+Skróty dotyczą całej wypowiedzi. „Zatrzymaj muzykę” nie jest skrótem do anulowania pracy. Fraza kończąca rozmowę pochodzi z pierwszej pozycji w `voice.stop_phrases`. Pusta lista wyłącza głosowe rozłączanie w Live. Usługa głosowa nadal przetwarza dźwięk. Rozpoznanie skrótu w aplikacji nie wymaga dodatkowego zlecenia dla Hermesa.
+
 **Oczy.** Czesiek może spojrzeć na Twój ekran, gdy o to poprosisz. Funkcja jest domyślnie włączona i wyłączysz ją w ustawieniach głosu; przed zrzutem pojawia się komunikat na ekranie.
 
 **Dźwięki interfejsu** (ciche, generowane w aplikacji) wyłączysz w Ustawienia → Wygląd; przycisk wyciszenia na pasku tytułu wycisza wszystko.

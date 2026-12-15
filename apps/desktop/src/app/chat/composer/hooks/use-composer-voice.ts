@@ -232,6 +232,7 @@ export function useComposerVoice({
 
   const liveConversation = useRealtimeConversation({
     onInterrupt,
+    onStopWord: () => setVoiceConversationActive(false),
     sessionId: sessionId ?? null,
     busy: () => busyRef.current,
     enabled: voiceConversationActive && realtime,

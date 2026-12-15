@@ -1,6 +1,26 @@
 import { describe, expect, it } from 'vitest'
 
-import { classifyInterrupt, isCurrentRevision } from './interrupt-intent'
+import { classifyInterrupt, isCurrentRevision, liveShortcut } from './interrupt-intent'
+
+describe('liveShortcut', () => {
+  it('respects a custom or disabled hang-up phrase', () => {
+    expect(liveShortcut('Cześku, kończymy!', 'kończymy')).toBe('end_call')
+    expect(liveShortcut('Kończymy.', null)).toBeNull()
+    expect(liveShortcut('Stop.', null)).toBe('stop_speech')
+  })
+
+  it('keeps unrelated commands out of task control', () => {
+    for (const words of [
+      'Anuluj rezerwację',
+      'Zatrzymaj zadanie po zakończeniu pobierania',
+      'Zmień tło',
+      'Stop the music',
+      'Nie przerywaj zadania'
+    ]) {
+      expect(liveShortcut(words, 'stop')).toBeNull()
+    }
+  })
+})
 
 describe('classifyInterrupt', () => {
   it.each([
