@@ -28,7 +28,7 @@ def _verified_release(root: Path) -> None:
     try:
         sha = subprocess.check_output(
             ["git", "-C", str(root), "rev-parse", "--verify", "HEAD"],
-            text=True, timeout=10, stderr=subprocess.DEVNULL,
+            encoding="utf-8", errors="replace", timeout=10, stderr=subprocess.DEVNULL,
         ).strip()
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError("Hermes worker missing. Run python -m hermes_cli.hermes_worker install.") from exc
@@ -123,7 +123,9 @@ def main() -> None:
         install()
     command, args = worker_command()
     subprocess.run([command, *args, "--check"], timeout=90, check=True)
-    reported = subprocess.check_output([command, *args, "--version"], text=True, timeout=30).strip()
+    reported = subprocess.check_output(
+        [command, *args, "--version"], encoding="utf-8", errors="replace", timeout=30,
+    ).strip()
     if reported != RELEASE[1:]:
         raise ValueError(f"Hermes ACP reported an unexpected version, expected {RELEASE}.")
     print(f"Hermes ACP {reported} ({COMMIT[:12]})")
