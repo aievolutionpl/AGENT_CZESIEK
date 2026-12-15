@@ -9319,8 +9319,10 @@ function probeSecureTokenStorage(): boolean {
   }
 
   try {
-    return Boolean(safeStorage.isEncryptionAvailable()) &&
-        (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend?.() !== 'basic_text')
+    return (
+      Boolean(safeStorage.isEncryptionAvailable()) &&
+      (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend?.() !== 'basic_text')
+    )
   } catch {
     return false
   }
@@ -9389,12 +9391,12 @@ function rewriteAllStoredSecrets(shouldRewrite: (secret: any) => boolean, reenco
   }
 
   if (store && typeof store === 'object' && !Array.isArray(store)) {
-      const entries = Object.entries(store)
+    const entries = Object.entries(store)
 
-      if (entries.some(([, v]) => shouldRewrite(v))) {
-        touched = true
-        io.writeStoreText(JSON.stringify(Object.fromEntries(entries.map(([k, v]) => [k, reencode(v)]))))
-      }
+    if (entries.some(([, v]) => shouldRewrite(v))) {
+      touched = true
+      io.writeStoreText(JSON.stringify(Object.fromEntries(entries.map(([k, v]) => [k, reencode(v)]))))
+    }
   }
 
   return touched
@@ -9445,8 +9447,10 @@ function applySecretStorageEncryption(on: boolean) {
     if (
       !(() => {
         try {
-          return Boolean(safeStorage.isEncryptionAvailable()) &&
-        (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend?.() !== 'basic_text')
+          return (
+            Boolean(safeStorage.isEncryptionAvailable()) &&
+            (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend?.() !== 'basic_text')
+          )
         } catch {
           return false
         }
@@ -15044,10 +15048,7 @@ function createWindow() {
 
       if (IS_WINDOWS) {
         try {
-          writeSandboxMarker(
-            app.getPath('userData'),
-            { state: 'ok' }
-          )
+          writeSandboxMarker(app.getPath('userData'), { state: 'ok' })
         } catch (error) {
           rememberLog(`[sandbox] marker update after main-window reveal failed: ${error?.message || error}`)
         }
