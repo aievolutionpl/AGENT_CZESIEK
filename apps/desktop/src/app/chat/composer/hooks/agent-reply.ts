@@ -32,8 +32,7 @@ export async function submitAndAwaitReply(
   const started = Date.now()
 
   for (;;) {
-    await new Promise(resolve => setTimeout(resolve, POLL_MS))
-
+    // submit() may already have published a complete answer.
     if (!source.busy()) {
       const reply = source
         .messages()
@@ -51,5 +50,7 @@ export async function submitAndAwaitReply(
     if (Date.now() - started > timeoutMs) {
       return { id: null, reason: 'timeout' }
     }
+
+    await new Promise(resolve => setTimeout(resolve, POLL_MS))
   }
 }

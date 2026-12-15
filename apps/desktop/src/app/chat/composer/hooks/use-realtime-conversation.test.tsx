@@ -10,6 +10,7 @@ import type { ReplyMessage } from './agent-reply'
 import { useRealtimeConversation } from './use-realtime-conversation'
 
 const mocks = vi.hoisted(() => ({
+  desk: vi.fn(async () => ({ items: [], text: 'Tablica bez zadań' })),
   music: vi.fn(),
   dispatch: vi.fn(async () => ({ task_id: 'parallel', text: 'Przekazano zadanie parallel.' })),
   handlers: null as RealtimeVoiceHandlers | null,
@@ -23,7 +24,7 @@ vi.mock('@/lib/jarvis-intro-music', async importOriginal => ({
 }))
 
 vi.mock('@/api/voice-desk', () => ({
-  getVoiceDesk: async () => ({ items: [], text: 'Tablica bez zadań' }),
+  getVoiceDesk: mocks.desk,
   dispatchVoiceWork: mocks.dispatch
 }))
 
@@ -92,25 +93,118 @@ const answer = (id: string, text: string): ReplyMessage => ({
 function render(args: {
   busy: () => boolean
   messages: () => readonly ReplyMessage[]
+  onStopWord?: () => void
+  onInterrupt?: () => void
   markSpoken?: (id: string) => void
   onSubmit: () => Promise<void> | void
   sessionId?: string | null
 }) {
+  const initialProps: { sessionId: string | null; enabled?: boolean } = {
+    sessionId: args.sessionId === undefined ? 's1' : args.sessionId
+  }
+
   return renderHook(
-    ({ sessionId }: { sessionId: string | null }) =>
+    ({ sessionId, enabled = true }: typeof initialProps) =>
       useRealtimeConversation({
         sessionId,
-        enabled: true,
+        enabled,
         failureLabel: 'error',
         busy: args.busy,
         messages: args.messages,
         markSpoken: args.markSpoken ?? vi.fn(),
         onFatalError: vi.fn(),
+        onStopWord: args.onStopWord,
+        onInterrupt: args.onInterrupt,
         onSubmit: args.onSubmit
       }),
-    { initialProps: { sessionId: args.sessionId === undefined ? 's1' : args.sessionId } }
+    { initialProps }
   )
 }
+
+test('only a complete user stop phrase ends the call and never cancels work', async () => {
+  vi.useFakeTimers()
+  const onStopWord = vi.fn()
+  const onInterrupt = vi.fn()
+  render({ busy: () => true, messages: () => [], onSubmit: vi.fn(), onStopWord, onInterrupt })
+  await flush(0)
+  const voice = mocks.handlers!
+  voice.onTranscript?.('assistant', 'Stop!')
+  voice.onTranscript?.('user', 'Nie mów stop.')
+  voice.onTranscript?.('user', 'Zatrzymaj muzykę.')
+  expect(onStopWord).not.toHaveBeenCalled()
+  await voice.onDelegate('Stop the music in Spotify')
+  expect(mocks.dispatch).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ details: 'Stop the music in Spotify' })
+  )
+  await voice.onDelegate('Stop!')
+  expect(onInterrupt).not.toHaveBeenCalled()
+  expect(mocks.dispatch).toHaveBeenCalledOnce()
+  voice.onTranscript?.('user', 'Cześku, stop!')
+  expect(onStopWord).toHaveBeenCalledOnce()
+  expect(onInterrupt).not.toHaveBeenCalled()
+})
+
+test('short status requests bypass the busy composer but longer requests keep their full meaning', async () => {
+  vi.useFakeTimers()
+  const onSubmit = vi.fn()
+  render({ busy: () => true, messages: () => [], onSubmit })
+  await flush(0)
+  const voice = mocks.handlers!
+  mocks.desk.mockClear()
+  await expect(voice.onAsk('Czesiek, jak idzie?')).resolves.toContain('Hermes')
+  expect(mocks.desk).not.toHaveBeenCalled()
+  await expect(voice.onDelegate('Proszę, status zadań.')).resolves.toContain('Hermes')
+  expect(mocks.desk).toHaveBeenCalledOnce()
+  expect(mocks.dispatch).not.toHaveBeenCalled()
+  await voice.onDelegate('Status zamówienia sprawdź w sklepie')
+  expect(mocks.dispatch).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ details: 'Status zamówienia sprawdź w sklepie' })
+  )
+  expect(onSubmit).not.toHaveBeenCalled()
+})
+
+test('delivers an already finished task without waiting for the reply and announcement polls', async () => {
+  vi.useFakeTimers()
+  const messages: ReplyMessage[] = []
+  render({
+    busy: () => false,
+    messages: () => messages,
+    onSubmit: () => {
+      messages.push(answer('quick', 'Gotowe'))
+    }
+  })
+  await flush(0)
+  await mocks.handlers!.onDelegate('Przygotuj notatkę')
+  await flush(0)
+  expect(mocks.notify).toHaveBeenCalledExactlyOnceWith('Gotowe')
+  await flush(1_000)
+  expect(mocks.notify).toHaveBeenCalledOnce()
+})
+
+test('closing a call detaches unfinished work even if the same chat opens another call', async () => {
+  vi.useFakeTimers()
+  const messages: ReplyMessage[] = []
+  let busy = false
+
+  const { rerender } = render({
+    busy: () => busy,
+    messages: () => messages,
+    onSubmit: () => {
+      busy = true
+    }
+  })
+
+  await flush(0)
+  await mocks.handlers!.onDelegate('Poprzednie zadanie')
+  rerender({ sessionId: 's1', enabled: false })
+  rerender({ sessionId: 's1', enabled: true })
+  await flush(0)
+  messages.push(answer('old', 'Wynik poprzedniego połączenia'))
+  busy = false
+  await flush(1_000)
+  expect(mocks.notify).not.toHaveBeenCalled()
+  expect(mocks.request).not.toHaveBeenCalled()
+})
 
 test('reports foreground work started before the voice conversation and keeps its controls available', async () => {
   vi.useFakeTimers()

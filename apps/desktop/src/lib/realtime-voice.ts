@@ -62,6 +62,10 @@ function text(value: unknown): string {
 export function createRealtimeEventHandler(sink: RealtimeEventSink, handlers: RealtimeVoiceHandlers) {
   // A call id is answered once, even if the server repeats the event.
   const answered = new Set<string>()
+  let responseId = ''
+  let inputId = ''
+  let interrupted = false
+  let continuationEpoch = 0
   let activeResponse = false
   let responseRequested = false
   let needsResponse = false
@@ -113,15 +117,25 @@ export function createRealtimeEventHandler(sink: RealtimeEventSink, handlers: Re
       setStatus('thinking')
     }
 
+    const turn = continuationEpoch
     const output = await runVoiceTool(name, parseToolArguments(event.arguments), handlers)
 
     sink.send({ item: { call_id: callId, output, type: 'function_call_output' }, type: 'conversation.item.create' })
-    requestResponse()
+
+    // Preserve the tool result, but don't speak over a newer user turn.
+    if (turn === continuationEpoch) {
+      requestResponse()
+    }
   }
 
   const table: Record<string, (event: RealtimeServerEvent) => Promise<void> | void> = {
-    'conversation.item.input_audio_transcription.completed': event =>
-      handlers.onTranscript?.('user', text(event.transcript).trim()),
+    'conversation.item.input_audio_transcription.completed': event => {
+      const id = text(event.item_id)
+
+      if (!id || !inputId || inputId === id) {
+        handlers.onTranscript?.('user', text(event.transcript).trim())
+      }
+    },
     error: event => {
       const detail = event.error as { code?: unknown; message?: unknown } | undefined
 
@@ -136,8 +150,11 @@ export function createRealtimeEventHandler(sink: RealtimeEventSink, handlers: Re
 
       handlers.onError(text(detail?.message) || 'Realtime session error')
     },
-    'input_audio_buffer.speech_started': () => {
+    'input_audio_buffer.speech_started': event => {
       clearAwaitingTimer()
+      inputId = text(event.item_id)
+      continuationEpoch++
+      interrupted = true
       userSpeaking = true
       awaitingUserResponse = true
       pendingPlayback = false
@@ -162,8 +179,10 @@ export function createRealtimeEventHandler(sink: RealtimeEventSink, handlers: Re
         }
       }, 3_000)
     },
-    'response.created': () => {
+    'response.created': event => {
       clearAwaitingTimer()
+      responseId = text((event.response as { id?: unknown } | undefined)?.id)
+      interrupted = userSpeaking
       activeResponse = true
       responseRequested = false
       awaitingUserResponse = false
@@ -172,7 +191,21 @@ export function createRealtimeEventHandler(sink: RealtimeEventSink, handlers: Re
     'response.done': event => {
       activeResponse = false
       responseRequested = false
-      const output = (event.response as { output?: unknown[] } | undefined)?.output ?? []
+      const response = event.response as { output?: unknown[]; status?: unknown } | undefined
+
+      if (interrupted || response?.status === 'cancelled') {
+        // Cancellation can also arrive without a speech_started event.
+        continuationEpoch++
+        needsResponse = false
+        interrupted = true
+        pendingPlayback = false
+        reportAwaitingAudio = null
+        setStatus('listening')
+
+        return
+      }
+
+      const output = response?.output ?? []
 
       const hasOutputAudio = output.some(item => {
         const part = item as { type?: string; content?: { type?: string }[] }
@@ -231,7 +264,32 @@ export function createRealtimeEventHandler(sink: RealtimeEventSink, handlers: Re
       handlers.onTranscript?.('assistant', text(event.transcript).trim())
   }
 
-  return Object.assign((event: RealtimeServerEvent) => table[text(event.type)]?.(event), {
+  const handle = (event: RealtimeServerEvent) => {
+    const type = text(event.type)
+
+    // WebRTC can finish playback after response.done. Keep the id until
+    // response.created replaces it, including across a user interruption.
+    if (type !== 'response.created' && (type.startsWith('response.') || type.startsWith('output_audio_buffer.'))) {
+      const id = text(event.response_id) || text((event.response as { id?: unknown } | undefined)?.id)
+
+      if (id && responseId && id !== responseId) {
+        return
+      }
+
+      // Older backends can send an untagged final caption for speech already heard.
+      const untaggedCaption = !id && type === 'response.output_audio_transcript.done'
+
+      if (interrupted && type !== 'response.done' && !untaggedCaption) {
+        return
+      }
+    }
+
+    if (Object.hasOwn(table, type)) {
+      return table[type](event)
+    }
+  }
+
+  return Object.assign(handle, {
     notify: (report: string) => {
       if (
         activeResponse ||
@@ -330,6 +388,10 @@ export async function startRealtimeVoice(
   }
 
   const setStatus = (next: RealtimeVoiceStatus) => {
+    if (stopped) {
+      return
+    }
+
     status = next
     handlers.onStatus(next)
   }
@@ -379,6 +441,10 @@ export async function startRealtimeVoice(
   channel.onopen = () => setStatus('listening')
 
   channel.onmessage = message => {
+    if (stopped) {
+      return
+    }
+
     try {
       void handle(JSON.parse(String(message.data)) as RealtimeServerEvent)
     } catch {

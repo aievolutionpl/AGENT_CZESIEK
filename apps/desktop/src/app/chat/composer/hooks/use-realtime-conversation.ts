@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n'
 import { isJarvisMusicPhrase, startJarvisIntroMusic } from '@/lib/jarvis-intro-music'
 import { createDeskTools } from '@/lib/live-voice/desk-tools'
 import { startDeskWatcher } from '@/lib/live-voice/desk-watcher'
+import { liveShortcut } from '@/lib/live-voice/interrupt-intent'
 import { VoiceReportQueue } from '@/lib/live-voice/report-queue'
 import { startLiveVoice } from '@/lib/live-voice/start'
 import { describeDeskActivity, describeWorkProgress } from '@/lib/live-voice/work-progress'
@@ -15,6 +16,7 @@ import { notify, notifyError } from '@/store/notifications'
 import { requestForOwnedSession } from '@/store/session-states'
 import { $subagentsBySession } from '@/store/subagents'
 import { $speakerMuted } from '@/store/voice-output'
+import { $voiceStopPhrase } from '@/store/voice-prefs'
 
 import { type AgentReply, type ReplyMessage, submitAndAwaitReply } from './agent-reply'
 import type { ConversationStatus } from './use-voice-conversation'
@@ -32,20 +34,19 @@ const ASK_INLINE_BUDGET_MS = 3_500
 /** How often a queued report is offered to the model (it retries while it speaks). */
 const ANNOUNCEMENT_DRAIN_MS = 400
 
-/** The answer to an `ask_jarvis` call, or null when the inline budget ran out. */
-function withInlineBudget(answer: Promise<AgentReply>): Promise<AgentReply | null> {
-  return Promise.race([
-    answer,
-    new Promise<null>(resolve => window.setTimeout(() => resolve(null), ASK_INLINE_BUDGET_MS))
-  ])
-}
+/** Bound even a stalled submission, and release the timer on normal completion. */
+async function withDeadline<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: number | undefined
 
-/**
- * The honest outcome once the hard limit passes, whatever the turn is doing —
- * a turn whose submit itself hangs must not leave the model waiting forever.
- */
-function afterHardLimit(): Promise<AgentReply> {
-  return new Promise(resolve => window.setTimeout(() => resolve({ id: null, reason: 'timeout' }), ASK_TIMEOUT_MS))
+  const timeout = new Promise<T>(resolve => {
+    timer = window.setTimeout(() => resolve(fallback), ms)
+  })
+
+  try {
+    return await Promise.race([work, timeout])
+  } finally {
+    window.clearTimeout(timer)
+  }
 }
 
 interface UseRealtimeConversationArgs {
@@ -60,6 +61,7 @@ interface UseRealtimeConversationArgs {
   markSpoken: (id: string) => void
   onFatalError: () => void
   onInterrupt?: () => Promise<void> | void
+  onStopWord?: () => void
   onSubmit: (text: string) => Promise<void> | void
 }
 
@@ -86,6 +88,7 @@ export function useRealtimeConversation({
   messages,
   onFatalError,
   onInterrupt,
+  onStopWord,
   onSubmit
 }: UseRealtimeConversationArgs) {
   const [status, setStatus] = useState<ConversationStatus>('idle')
@@ -95,52 +98,29 @@ export function useRealtimeConversation({
   const [workProgress, setWorkProgress] = useState<string | null>(null)
   const sessionRef = useRef<null | RealtimeVoiceSession>(null)
   const lastClearedFor = useRef<{ value: string | null }>({ value: sessionId })
-  const args = useRef({ busy, failureLabel, markSpoken, messages, onFatalError, onSubmit, onInterrupt })
-  args.current = { busy, failureLabel, markSpoken, messages, onFatalError, onSubmit, onInterrupt }
+  const args = useRef({ busy, failureLabel, markSpoken, messages, onFatalError, onSubmit, onInterrupt, onStopWord })
+  args.current = { busy, failureLabel, markSpoken, messages, onFatalError, onSubmit, onInterrupt, onStopWord }
 
   const announcements = useRef(
-    new VoiceReportQueue(text =>
-      notify({
-        kind: 'info',
-        title: 'Raport współpracownika — głos nie odpowiedział',
-        message: text
-      })
+    new VoiceReportQueue(
+      text =>
+        notify({
+          kind: 'info',
+          title: 'Raport współpracownika — głos nie odpowiedział',
+          message: text
+        }),
+      text => sessionRef.current?.notify?.(text) ?? false
     )
   )
 
-  const dispatching = useRef(false)
   const assignedTasks = useRef(new Set<string>())
   const currentSession = useRef(sessionId)
-  const pending = useRef<{ session: string | null; cancelled: boolean } | null>(null)
-  /** Asks whose answer is still on its way, so a late report knows its conversation. */
-  const slowAsks = useRef<{ cancelled: boolean; session: string | null }[]>([])
+  // Exactly one foreground turn owns the chat reply. Creating a new chat assigns
+  // its first id without changing ownership. Switching away detaches the listener.
+  const pending = useRef<symbol | null>(null)
 
-  if (currentSession.current !== sessionId && (pending.current || slowAsks.current.length)) {
-    // A null session that just got an id is this composer's own conversation
-    // being created, not a switch: whatever is in flight is adopted by it.
-    const claimed = currentSession.current === null && sessionId !== null
-
-    if (pending.current) {
-      if (claimed) {
-        pending.current.session = sessionId
-      } else {
-        pending.current.cancelled = true
-        pending.current = null
-        dispatching.current = false
-      }
-    }
-
-    slowAsks.current = slowAsks.current.filter(task => {
-      if (claimed) {
-        task.session = sessionId
-
-        return true
-      }
-
-      task.cancelled = true
-
-      return false
-    })
+  if (currentSession.current !== null && currentSession.current !== sessionId) {
+    pending.current = null
   }
 
   currentSession.current = sessionId
@@ -149,18 +129,22 @@ export function useRealtimeConversation({
   const lang = useRef<'en' | 'pl'>('pl')
   lang.current = locale === 'pl' ? 'pl' : 'en'
 
-  // The board and the screen: the voice's tools besides Hermes. The session id is read when a tool runs.
+  const localProgress = useCallback(
+    () =>
+      describeWorkProgress({
+        busy: args.current.busy(),
+        pending: Boolean(pending.current),
+        messages: args.current.messages(),
+        workers: $subagentsBySession.get()[currentSession.current || ''] || [],
+        lang: lang.current
+      }),
+    []
+  )
+
   const deskTools = useMemo(
     () =>
       createDeskTools({
-        localProgress: () =>
-          describeWorkProgress({
-            busy: args.current.busy(),
-            pending: Boolean(pending.current || slowAsks.current.length),
-            messages: args.current.messages(),
-            workers: $subagentsBySession.get()[currentSession.current || ''] || [],
-            lang: lang.current
-          }),
+        localProgress,
         onAssigned: (id, owner) => {
           if (owner === currentSession.current) {
             assignedTasks.current.add(id)
@@ -179,7 +163,7 @@ export function useRealtimeConversation({
           }),
         sessionId: () => currentSession.current
       }),
-    []
+    [localProgress]
   )
 
   // Reads the board on a timer; what finished goes to the announcement queue.
@@ -193,15 +177,7 @@ export function useRealtimeConversation({
       fetchDesk: getVoiceDesk,
       lang: () => lang.current,
       onActivity: items => {
-        const foreground = describeWorkProgress({
-          busy: args.current.busy(),
-          pending: Boolean(pending.current || slowAsks.current.length),
-          messages: args.current.messages(),
-          workers: $subagentsBySession.get()[currentSession.current || ''] || [],
-          lang: lang.current
-        })
-
-        setWorkProgress([foreground, describeDeskActivity(items, lang.current)].filter(Boolean).join('\n') || null)
+        setWorkProgress([localProgress(), describeDeskActivity(items, lang.current)].filter(Boolean).join('\n') || null)
       },
       push: (text, progress) => {
         if (!progress || !announcements.current.pending) {
@@ -210,7 +186,7 @@ export function useRealtimeConversation({
       },
       sessionId: () => currentSession.current
     })
-  }, [enabled])
+  }, [enabled, localProgress])
 
   useEffect(() => {
     const prev = lastClearedFor.current.value
@@ -242,178 +218,151 @@ export function useRealtimeConversation({
     })
   }, [enabled, sessionId])
 
-  const ask = useCallback(
-    async (request: string) => {
-      // Never submit into the busy foreground composer: submitVoiceTurn intentionally
-      // rejects that call, and waiting for it would misattribute the previous job's answer.
-      if (args.current.busy() || dispatching.current || slowAsks.current.length > 0) {
-        return deskTools('assign_work', { title: request.slice(0, 120), details: request })
+  const shortcut = useCallback(
+    (request: string) => {
+      const command = liveShortcut(request, $voiceStopPhrase.get())
+
+      if (command === 'progress') {
+        const current = localProgress()
+
+        return current ? Promise.resolve(current) : deskTools('work_status', {})
       }
 
-      const sid = currentSession.current
-      // Claim the reply before submission can create the conversation id. Otherwise
-      // the first slow question is still owned by null after the chat has been created.
-      const task = { cancelled: false, session: sid }
-      dispatching.current = true
-      slowAsks.current.push(task)
-
-      const ownedSource = {
-        busy: () => {
-          if (task.cancelled) {
-            throw new Error('Conversation changed')
-          }
-
-          return args.current.busy()
-        },
-        messages: () => {
-          if (task.cancelled) {
-            throw new Error('Conversation changed')
-          }
-
-          return args.current.messages()
-        }
+      if (command === 'status') {
+        return deskTools('work_status', {})
       }
 
-      const answer = submitAndAwaitReply(ownedSource, () => args.current.onSubmit(request), ASK_TIMEOUT_MS).finally(
-        () => {
-          dispatching.current = false
-        }
-      )
-
-      let inline: AgentReply | null
-
-      try {
-        inline = await withInlineBudget(answer)
-      } catch (error) {
-        slowAsks.current = slowAsks.current.filter(item => item !== task)
-        throw error
+      if (command === 'end_call' || command === 'stop_speech') {
+        // Only a final *user transcript* can close the call, never generated tool arguments.
+        return Promise.resolve(lang.current === 'pl' ? 'Bez zmian w zadaniach.' : 'Tasks unchanged.')
       }
 
-      if (inline) {
-        slowAsks.current = slowAsks.current.filter(item => item !== task)
-
-        if (task.cancelled || currentSession.current !== task.session) {
-          return 'Rozmowa została zmieniona.'
-        }
-
-        if (inline.id === null) {
-          return inline.reason === 'timeout'
-            ? 'Hermes nadal pracuje nad odpowiedzią. Wynik pozostanie w rozmowie tekstowej.'
-            : 'Hermes nie zwrócił odpowiedzi.'
-        }
-
-        args.current.markSpoken(inline.id)
-
-        return inline.text
+      if (command !== 'cancel_task' && command !== 'steer') {
+        return null
       }
 
-      // Hermes is still working: release the model right away so it keeps
-      // talking, and hand the real answer to it as soon as it lands.
-      void Promise.race([answer, afterHardLimit()])
-        .then(reply => {
-          if (task.cancelled || currentSession.current !== task.session) {
-            return
-          }
-
-          if (reply.id !== null) {
-            const id = reply.id
-            announcements.current.push(reply.text.slice(0, 3000), () => args.current.markSpoken(id))
-          } else {
-            announcements.current.push(
-              reply.reason === 'timeout'
-                ? 'Hermes nie zakończył tego w wyznaczonym czasie. Nie mam potwierdzonego wyniku i nie potwierdzam sukcesu.'
-                : 'Hermes nie zwrócił potwierdzonego wyniku. Sprawdź rozmowę tekstową; nie traktuj tego jako ukończenia.'
-            )
-          }
-        })
-        .catch(() => {
-          if (!task.cancelled && currentSession.current === task.session) {
-            announcements.current.push('Nie udało się dokończyć tego zadania. Sprawdź połączenie i rozmowę tekstową.')
-          }
-        })
-        .finally(() => {
-          slowAsks.current = slowAsks.current.filter(item => item !== task)
-        })
-
-      return 'Sprawdzam. Powiem, jak będę wiedział.'
-    },
-    [deskTools]
-  )
-
-  const delegate = useCallback(
-    async (request: string) => {
       const sid = currentSession.current
 
       const live = ($subagentsBySession.get()[sid || ''] || []).filter(
         item => item.status === 'running' || item.status === 'queued'
       )
 
-      const stop = /^(?:proszę\s+)?(?:zatrzymaj|przerwij|stop)\b/i.test(request.trim())
-      const steer = /^(?:zmień|zmien|doprecyzuj|popraw polecenie)(?=\s|$)/i.test(request.trim())
+      const stop = command === 'cancel_task'
 
-      if (stop && !live.length && (args.current.busy() || pending.current) && args.current.onInterrupt) {
-        await args.current.onInterrupt()
+      if (!sid || !live.length) {
+        if (!stop) {
+          return null
+        }
 
-        return 'Wysłano prośbę o zatrzymanie bieżącego zadania. Poczekaj na potwierdzenie stanu w rozmowie.'
+        if ((args.current.busy() || pending.current) && args.current.onInterrupt) {
+          return Promise.resolve(args.current.onInterrupt()).then(
+            () => 'Wysłano prośbę o zatrzymanie bieżącego zadania. Poczekaj na potwierdzenie stanu w rozmowie.'
+          )
+        }
+
+        return Promise.resolve(
+          lang.current === 'pl'
+            ? 'Nie widzę zadania do zatrzymania w tej rozmowie.'
+            : 'No task to stop in this conversation.'
+        )
       }
 
-      if ((stop || steer) && sid && live.length) {
-        const results = await Promise.allSettled(
-          live.map(item =>
-            requestForOwnedSession<{ found?: boolean; status?: string }>(
-              sid,
-              async () => {
-                throw new Error('Brak połączenia z sesją')
-              },
-              `subagent.${stop ? 'interrupt' : 'steer'}`,
-              { session_id: sid, subagent_id: item.id, ...(stop ? {} : { text: request }) }
-            )
+      return Promise.allSettled(
+        live.map(item =>
+          requestForOwnedSession<{ found?: boolean; status?: string }>(
+            sid,
+            async () => {
+              throw new Error('Brak połączenia z sesją')
+            },
+            `subagent.${stop ? 'interrupt' : 'steer'}`,
+            { session_id: sid, subagent_id: item.id, ...(stop ? {} : { text: request }) }
           )
         )
-
+      ).then(results => {
         const accepted = results.filter(
           result => result.status === 'fulfilled' && (stop ? result.value.found : result.value.status === 'queued')
         ).length
 
-        return `Backend przyjął polecenie dla ${accepted} z ${live.length} współpracowników. ${stop ? 'To prośba o zatrzymanie; poczekaj na potwierdzenie stanu.' : 'Zmiana została przekazana.'}`
+        if (!accepted) {
+          return 'Nie udało się przekazać polecenia. Sprawdź stan zadania w rozmowie.'
+        }
+
+        return `Backend przyjął polecenie dla ${accepted} z ${live.length} współpracowników. ${stop ? 'Teraz poczekaj na potwierdzenie zatrzymania.' : 'Zmiana została przekazana.'}`
+      })
+    },
+    [deskTools, localProgress]
+  )
+
+  const submit = useCallback(
+    async (request: string, mode: 'ask' | 'delegate') => {
+      const immediate = shortcut(request)
+
+      if (immediate) {
+        return immediate
       }
 
-      if (/^(?:status|co robisz|jak idzie)/i.test(request.trim())) {
-        return deskTools('work_status', {})
-      }
-
-      if (dispatching.current || args.current.busy()) {
+      if (args.current.busy() || pending.current) {
         return deskTools('assign_work', { title: request.slice(0, 120), details: request })
       }
 
-      dispatching.current = true
-      const source = args.current
-      const task = { session: sid, cancelled: false }
-      pending.current = task
+      const owner = Symbol()
+      pending.current = owner
 
-      const ownedSource = {
-        busy: () => {
-          if (task.cancelled) {
-            throw new Error('Conversation changed')
-          }
+      const current = () => {
+        if (pending.current !== owner) {
+          throw new Error('Conversation changed')
+        }
 
-          return args.current.busy()
-        },
-        messages: () => {
-          if (task.cancelled) {
-            throw new Error('Conversation changed')
-          }
+        return args.current
+      }
 
-          return args.current.messages()
+      const release = () => {
+        if (pending.current === owner) {
+          pending.current = null
         }
       }
 
-      void Promise.race([
-        submitAndAwaitReply(ownedSource, () => source.onSubmit(request), ASK_TIMEOUT_MS),
-        afterHardLimit()
-      ])
+      const answer = withDeadline<AgentReply>(
+        submitAndAwaitReply(
+          { busy: () => current().busy(), messages: () => current().messages() },
+          () => current().onSubmit(request),
+          ASK_TIMEOUT_MS
+        ),
+        ASK_TIMEOUT_MS,
+        { id: null, reason: 'timeout' }
+      )
+
+      if (mode === 'ask') {
+        let inline: AgentReply | null
+
+        try {
+          inline = await withDeadline<AgentReply | null>(answer, ASK_INLINE_BUDGET_MS, null)
+        } catch (error) {
+          release()
+          throw error
+        }
+
+        if (pending.current !== owner) {
+          return 'Rozmowa została zmieniona.'
+        }
+
+        if (inline) {
+          release()
+
+          if (inline.id === null) {
+            return 'Hermes nie zwrócił odpowiedzi.'
+          }
+
+          args.current.markSpoken(inline.id)
+
+          return inline.text
+        }
+      }
+
+      // Slow questions and explicitly delegated work share one reporting path.
+      void answer
         .then(reply => {
-          if (task.cancelled || currentSession.current !== task.session) {
+          if (pending.current !== owner) {
             return
           }
 
@@ -422,25 +371,24 @@ export function useRealtimeConversation({
             announcements.current.push(reply.text.slice(0, 3000), () => args.current.markSpoken(id))
           } else {
             announcements.current.push(
-              'Nie otrzymałem jeszcze potwierdzonego wyniku. Sprawdź stan zadania w rozmowie; nie traktuj tego jako ukończenia.'
+              mode === 'ask' && reply.reason === 'timeout'
+                ? 'Hermes nie zakończył tego w wyznaczonym czasie. Nie mam potwierdzonego wyniku i nie potwierdzam sukcesu.'
+                : 'Nie otrzymałem jeszcze potwierdzonego wyniku. Sprawdź stan zadania w rozmowie.'
             )
           }
         })
         .catch(() => {
-          if (!task.cancelled && currentSession.current === task.session) {
-            announcements.current.push('Przekazanie zadania nie powiodło się. Sprawdź połączenie i historię rozmowy.')
+          if (pending.current === owner) {
+            announcements.current.push('Nie udało się dokończyć tego zadania. Sprawdź połączenie i rozmowę tekstową.')
           }
         })
-        .finally(() => {
-          if (pending.current === task) {
-            pending.current = null
-            dispatching.current = false
-          }
-        })
+        .finally(release)
 
-      return 'Przekazuję zadanie do wykonania i powiem, gdy pojawi się wynik.'
+      return mode === 'ask'
+        ? 'Sprawdzam. Powiem, jak będę wiedział.'
+        : 'Przekazuję zadanie do wykonania i powiem, gdy pojawi się wynik.'
     },
-    [deskTools]
+    [deskTools, shortcut]
   )
 
   useEffect(() => {
@@ -456,6 +404,8 @@ export function useRealtimeConversation({
   }, [enabled])
 
   const end = useCallback(async () => {
+    // Stop observing results from this call. Hermes itself keeps working.
+    pending.current = null
     setWorkProgress(null)
     announcements.current.clear()
     sessionRef.current?.stop()
@@ -475,22 +425,8 @@ export function useRealtimeConversation({
     }
 
     const timer = window.setInterval(() => {
-      const workers = ($subagentsBySession.get()[currentSession.current || ''] || []).filter(
-        item => item.status === 'running' || item.status === 'queued'
-      )
-
-      if (
-        (args.current.busy() || pending.current || slowAsks.current.length || workers.length) &&
-        !announcements.current.pending &&
-        !$speakerMuted.get()
-      ) {
-        const progress = describeWorkProgress({
-          busy: args.current.busy(),
-          pending: Boolean(pending.current || slowAsks.current.length),
-          messages: args.current.messages(),
-          workers,
-          lang: lang.current
-        })
+      if (!announcements.current.pending && !$speakerMuted.get()) {
+        const progress = localProgress()
 
         if (progress) {
           announcements.current.push(progress, undefined, true)
@@ -499,7 +435,7 @@ export function useRealtimeConversation({
     }, 15_000)
 
     return () => window.clearInterval(timer)
-  }, [enabled])
+  }, [enabled, localProgress])
 
   // eslint-disable-next-line no-restricted-syntax -- session lifecycle (open/close a WebRTC call), not an atom mirror
   useEffect(() => {
@@ -513,12 +449,18 @@ export function useRealtimeConversation({
 
     void startLiveVoice(
       {
-        onAsk: ask,
-        onDelegate: delegate,
+        onAsk: request => submit(request, 'ask'),
+        onDelegate: request => submit(request, 'delegate'),
         onTool: deskTools,
         onReportSpoken: report => announcements.current.spoken(report),
         onTranscript: (role, text) => {
-          if (role === 'user' && isJarvisMusicPhrase(text)) {
+          if (cancelled || role !== 'user') {
+            return
+          }
+
+          if (liveShortcut(text, $voiceStopPhrase.get()) === 'end_call') {
+            args.current.onStopWord?.()
+          } else if (isJarvisMusicPhrase(text)) {
             startJarvisIntroMusic(true)
           }
         },
@@ -558,7 +500,7 @@ export function useRealtimeConversation({
       cancelled = true
       void end()
     }
-  }, [ask, deskTools, delegate, enabled, end])
+  }, [deskTools, enabled, end, submit])
 
   const toggleMute = useCallback(() => {
     const next = !mutedRef.current

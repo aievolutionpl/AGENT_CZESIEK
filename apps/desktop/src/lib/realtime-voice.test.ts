@@ -31,6 +31,56 @@ const call = (callId: string, request: string) => ({
 })
 
 describe('createRealtimeEventHandler', () => {
+  it('releases a queued tool continuation when the provider cancels without a speech event', async () => {
+    const { handle, sent } = setup()
+    await handle({ type: 'response.created', response: { id: 'r' } })
+    await handle({ ...call('cancelled', 'Stan pracy'), response_id: 'r' })
+    await handle({ type: 'response.done', response: { id: 'r', status: 'cancelled' } })
+    expect(sent.map(event => event.type)).toEqual(['conversation.item.create'])
+    expect(handle.notify('Independent report')).toBe(true)
+  })
+
+  it('keeps a completed result without reopening an interrupted conversation turn', async () => {
+    let finish!: (text: string) => void
+
+    const { handle, handlers, sent } = setup(
+      () =>
+        new Promise(resolve => {
+          finish = resolve
+        })
+    )
+
+    const work = handle(call('slow', 'Analiza'))
+    await handle({ type: 'input_audio_buffer.speech_started', item_id: 'next' })
+    await handle({ type: 'conversation.item.input_audio_transcription.completed', item_id: 'old', transcript: 'Stop' })
+    await handle({ type: 'input_audio_buffer.speech_stopped' })
+    await handle({ type: 'response.created', response: { id: 'new' } })
+    await handle({ type: 'response.done', response: { id: 'new' } })
+    finish('Gotowe')
+    await work
+    expect(handlers.onTranscript).not.toHaveBeenCalled()
+    expect(sent.map(event => event.type)).toEqual(['conversation.item.create'])
+    expect(handle.notify('Report')).toBe(true)
+  })
+
+  it('ignores late events from an interrupted response without blocking the next report', async () => {
+    const { handle, handlers } = setup()
+    await handle({ type: 'response.created', response: { id: 'old' } })
+    await handle({ type: 'input_audio_buffer.speech_started', item_id: 'next' })
+    await handle({ ...call('stale', 'Otwórz plik'), response_id: 'old' })
+    await handle({ type: 'input_audio_buffer.speech_stopped' })
+    await handle({ type: 'response.created', response: { id: 'new' } })
+    await handle({ type: 'output_audio_buffer.started', response_id: 'new' })
+    await handle({ type: 'output_audio_buffer.cleared', response_id: 'old' })
+    await handle({ type: 'response.done', response: { id: 'old', status: 'cancelled' } })
+    expect(handlers.onAsk).not.toHaveBeenCalled()
+    expect(handlers.onStatus).toHaveBeenLastCalledWith('speaking')
+    expect(handle.notify('Report')).toBe(false)
+    await handle({ type: 'response.done', response: { id: 'new' } })
+    await handle({ type: 'output_audio_buffer.stopped', response_id: 'new' })
+    expect(handle.notify('Report')).toBe(true)
+  })
+
   it('does not attribute delayed ordinary reply audio to a worker report', async () => {
     const { handlers } = setup()
     const onReportSpoken = vi.fn()

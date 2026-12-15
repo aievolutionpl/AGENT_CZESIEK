@@ -30,6 +30,28 @@ function setup(onAsk: (request: string) => Promise<string> = async () => 'Masz j
 const audioChunk = (samples: number[]) => bytesToBase64(floatToInt16LE(new Float32Array(samples)))
 
 describe('Gemini Live protocol', () => {
+  it('never delivers a pending reply from an old socket into a resumed connection', async () => {
+    let finish!: (value: string) => void
+
+    const { handle, sent } = setup(
+      () =>
+        new Promise(resolve => {
+          finish = resolve
+        })
+    )
+
+    const pending = handle({
+      toolCall: { functionCalls: [{ args: { request: 'x' }, id: 'old', name: 'ask_jarvis' }] }
+    })
+
+    handle.disconnect()
+    await handle({ setupComplete: {} })
+    finish('late answer')
+    await pending
+    expect(sent).toEqual([])
+    expect(handle.notify('New report')).toBe(true)
+  })
+
   it('releases a silent progress turn so a replacement final report can be spoken', async () => {
     const onReportSpoken = vi.fn()
 
